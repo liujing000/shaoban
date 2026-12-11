@@ -54,12 +54,12 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
-_clients: dict[str, httpx.Client] = {}
+_clients: dict[tuple[str, str, bool], httpx.Client] = {}
 _clients_lock = threading.Lock()
 
 
-def _client(base_url: str, api_key: str) -> httpx.Client:
-    key = base_url + "|" + hashlib.sha256(api_key.encode()).hexdigest()[:16]
+def _client(base_url: str, api_key: str, *, trust_env: bool = True) -> httpx.Client:
+    key = (base_url, hashlib.sha256(api_key.encode()).hexdigest(), trust_env)
     c = _clients.get(key)
     if c is not None and not c.is_closed:
         return c
@@ -73,6 +73,7 @@ def _client(base_url: str, api_key: str) -> httpx.Client:
                     keepalive_expiry=30.0,
                 ),
                 transport=_transport_factory(),
+                trust_env=trust_env,
             )
             _clients[key] = c
     return c
@@ -130,8 +131,9 @@ def _raise_for_status(resp: httpx.Response) -> None:
     raise ProviderError("bad_request", body, status=s)
 
 
-def _post(spec: ModelSpec, url: str, headers: dict[str, str], body: dict[str, Any], timeout: float) -> dict[str, Any]:
-    client = _client(spec.base_url, headers.get("Authorization", "") + headers.get("x-api-key", ""))
+def _post(spec: ModelSpec, url: str, headers: dict[str, str], body: dict[str, Any], timeout: float, *, client: httpx.Client | None = None) -> dict[str, Any]:
+    client = client or _client(spec.base_url, headers.get("Authorization", "") + headers.get("x-api-key", ""),
+                               trust_env=not getattr(spec, "admin_managed", False))
     to = httpx.Timeout(timeout, connect=min(5.0, timeout))
     try:
         resp = client.post(url, json=body, headers=headers, timeout=to)
@@ -177,6 +179,7 @@ def call_openai(
     temperature: Optional[float],
     max_tokens: Optional[int],
     logprobs: bool = False,
+    client: httpx.Client | None = None,
 ) -> Completion:
     body: dict[str, Any] = {
         "model": spec.model,
@@ -200,6 +203,7 @@ def call_openai(
         {"Authorization": f"Bearer {api_key}"},
         body,
         timeout,
+        **({"client": client} if client is not None else {}),
     )
     try:
         choice = (data.get("choices") or [{}])[0]
@@ -265,4 +269,23 @@ def call_anthropic(
 def call(spec: ModelSpec, **kwargs: Any) -> Completion:
     if spec.protocol == PROTOCOL_ANTHROPIC:
         return call_anthropic(spec, **kwargs)
-    return call_openai(spec, **kwargs)
+    if not spec.admin_managed:
+        return call_openai(spec, **kwargs)
+    try:
+        result = call_openai(spec, **kwargs)
+    except ProviderError as exc:
+        # Upstream bodies can echo credentials in arbitrary formats.
+        raise ProviderError(exc.kind, status=exc.status, retry_after=exc.retry_after) from None
+    key = kwargs.get("api_key")
+    if key:
+        result.content = result.content.replace(key, "[REDACTED:secret]")
+        result.finish_reason = result.finish_reason.replace(key, "[REDACTED:secret]")
+        if result.logprobs and (key in str(result.logprobs) or "[REDACTED:secret]" in result.content):
+            result.logprobs = None
+    return result
+
+
+def probe(spec: ModelSpec, **kwargs: Any) -> Completion:
+    """Use a short-lived connection for credentials that may never be enabled."""
+    with httpx.Client(transport=_transport_factory(), trust_env=False) as client:
+        return call(spec, client=client, **kwargs)

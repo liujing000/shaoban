@@ -146,7 +146,7 @@ export function collapsible(text, cls = "bubble-text", { markdown = false } = {}
 }
 
 function avatar() {
-  return h("span", { class: "msg-avatar", "aria-hidden": "true", text: "助" });
+  return h("span", { class: "msg-avatar", "aria-hidden": "true", text: "伴" });
 }
 
 export function userMessage(data, { animate = true, scroll = true } = {}) {
@@ -212,12 +212,12 @@ export function assistantMessage(text, { scroll = true, animate = true, speak = 
   const row = h("div", { class: `msg msg-assistant${animate ? " enter" : ""}` }, [
     avatar(),
     h("div", { class: "bubble bubble-assistant" }, [
-      h("span", { class: "sr-only", text: "小助：" }),
+      h("span", { class: "sr-only", text: "少伴：" }),
       collapsible(text, "bubble-text", { markdown: true }),
       onFeedback ? feedbackBar(feedback, onFeedback) : null,
     ]),
   ]);
-  if (speak) announce(`小助：${text}`);
+  if (speak) announce(`少伴：${text}`);
   return append(row, { scroll });
 }
 
@@ -281,24 +281,24 @@ export function renderHero({ onChip, onMemory }) {
   const chip = (iconName, label, onClick) =>
     h("button", { type: "button", class: "hero-chip", onClick }, [icon(iconName), h("span", { text: label })]);
   const hero = h("section", { class: "hero enter", id: "hero", "aria-labelledby": "heroTitle" }, [
-    h("div", { class: "hero-mark", "aria-hidden": "true", text: "助" }),
-    h("h2", { id: "heroTitle", text: "今天有什么我可以帮忙的？" }),
+    h("div", { class: "hero-mark", "aria-hidden": "true", text: "✳" }),
+    h("p", { class: "hero-eyebrow", text: "你好，我是少伴" }),
+    h("h2", { id: "heroTitle", text: "把今天，慢慢理清。" }),
     h("p", {
       class: "hero-sub",
-      text: "我是小助。直接和我聊就行：告诉我你的事，我会记住；要写邮件、消息或文章，我先出草稿，你确认后才算定稿。",
+      text: "陪你整理想法，记住重要的事，照顾好每一天的小安排。",
     }),
     h("p", {
       class: "hero-sub",
-      text: "也可以让我到点提醒你，或者按你的要求定时做点事。",
+      text: "不必把一切想清楚，先说说此刻的想法。",
     }),
     h("div", { class: "hero-actions" }, [
-      chip("doc", "记住我下周三出差", () => onChip("记住我下周三出差")),
-      chip("edit", "帮我写一封请假邮件", () => onChip("帮我写一封请假邮件")),
-      chip("bell", "明早八点提醒我", () => onChip("明早八点提醒我")),
-      chip("sun", "最近有点累", () => onChip("最近有点累")),
+      chip("edit", "帮我整理想法", () => onChip("帮我整理一段文字，先问问我想表达什么。")),
+      chip("doc", "记下一件重要的事", () => onChip("我想让你帮我记住一件事。")),
+      chip("sun", "一起安排今天", () => onChip("看看我今天有哪些待办事项。")),
       onMemory ? chip("doc", "你记得我什么", onMemory) : null,
     ]),
-    h("p", { class: "hero-note", text: "草稿确认卡不过期，后点的决定会覆盖先点的 · 档案在右上角「档案」里随时可改" }),
+    h("p", { class: "hero-note", text: "记忆由你管理 · 草稿经你确认后定稿" }),
   ]);
   $("log").appendChild(hero);
 }

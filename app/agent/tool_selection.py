@@ -18,6 +18,11 @@ logger = logging.getLogger(__name__)
 # Execution adapters, not text matching rules. Do not expose infrastructure tools
 # (DB sessions, callbacks, background jobs) or operations without a chat workflow.
 TOOL_ROUTES = {
+    "morning.brief": "chat", "morning.list": "chat",
+    "assistant.status": "chat",
+    **{f"todo.{op}": "chat" for op in ("create", "list", "update")},
+    "weather_lookup": "chat",
+    **{f"worklog.{op}": "chat" for op in ("record", "list", "update", "report")},
     **{f"schedule.{op}": "chat" for op in ("create", "list", "pause", "resume", "update", "delete", "run_now")},
     "draft_text": "draft",
     "memory_facts_search": "chat",
@@ -55,8 +60,14 @@ def select_tool(message: str) -> Selection | None:
         "including descriptions, when_to_use, when_not_to_use, risk and status. "
         "Return JSON with exactly tool (registered name or null) and confidence (0..1). "
         "Use null for conversation, unsupported tasks, or requests to confirm/reject. "
-        "Requests to write, draft, rewrite or polish a text select draft_text; the draft "
+        "Missing arguments do not make a supported task unsupported: select its tool and let "
+        "the workflow clarify missing inputs instead of choosing null. "
+        "Current weather questions, including '今天天气怎么样？' without a city, select weather_lookup. "
+        "Do not choose null just because city is missing; the weather workflow asks for the city. "
+        "Requests to write, draft, rewrite or polish a text select draft_text; its draft "
         "always goes through the existing confirmation card before anything is used. "
+        "For daily work reports from saved project work entries use worklog.report instead. "
+        "For explicit requests to record project work progress use worklog.record. "
         "Do not invent arguments, facts, authorization or successful effects. "
         "External tools only request the existing confirmation workflow; selection is not approval. "
         "A not_connected tool may be selected to let the workflow explain unavailability. "

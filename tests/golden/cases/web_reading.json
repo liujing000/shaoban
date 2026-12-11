@@ -1,0 +1,11 @@
+[
+  {
+    "id": "web_protocol_markup_is_not_a_reply",
+    "category": "foundations",
+    "description": "模型伪造的工具协议必须转为真实失败说明，不进入回复或历史",
+    "modes": ["mock"],
+    "judge": false,
+    "mock": {"chat": "<｜DSML｜calls><｜DSML｜invoke name=\"fetch_url\">"},
+    "steps": [{"op":"chat", "message":"看看今天的这段文章", "expect":{"status":"chat", "reply_contains_all":["回复生成异常", "没有完成"], "crisis_footer":false}}]
+  }
+]

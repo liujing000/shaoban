@@ -1,0 +1,12 @@
+[
+  {
+    "id":"morning_partial_weather_preserves_due_todos",
+    "category":"foundations",
+    "description":"固定城市晨报天气失败时仍保留今日待办，不虚构计划",
+    "modes":["mock"],
+    "steps":[
+      {"op":"todo_create","todo":{"title":"折三只纸飞机","due_text":"今天"},"expect":{"status":"todos"}},
+      {"op":"morning_generate","expect":{"status":"morning","response_contains":["太原市","天气暂时不可用","折三只纸飞机","昨日没有记录今日计划"],"paths_match":{"data.partial":"true","data.sources.today.0.title":"折三只纸飞机"}}}
+    ]
+  }
+]

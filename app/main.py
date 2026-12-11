@@ -8,17 +8,18 @@ import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app import GIT_SHA, VERSION_TOKEN, __version__
 from app import confirm_store, db, turn_results
-from app.auth import require_user
+from app.auth import auth_configured, mint_user_token, require_user
 from app.agent.harness.admin import AdminPrincipal, AuditedAdminRoute, require_admin, require_scope
 from app.data_access.public import PublicWriteForbidden
 from app.observability.middleware import TraceMiddleware
@@ -80,28 +81,74 @@ from app.session_identity import SESSION_COOKIE, SessionIdentityMiddleware, new_
 app.add_middleware(SessionIdentityMiddleware, router=app.router)
 
 
+def _browser_origin_scheme(request: Request) -> str:
+    # Compare the public Host, which is preserved by the reverse proxy. HTTPS
+    # may terminate at that proxy while the internal request scheme is HTTP.
+    try:
+        origin = urlsplit(request.headers.get("origin", ""))
+    except ValueError:
+        return ""
+    if (origin.netloc == request.url.netloc and not (origin.path or origin.query or origin.fragment)
+            and origin.scheme in {"http", "https"}):
+        return origin.scheme
+    return ""
+
+
+def _session_response(request: Request, uid: str):
+    resp = JSONResponse({"ok": True, "status": "session", "data": {"user_id": uid}},
+                        headers={"Cache-Control": "no-store"})
+    resp.set_cookie(
+        SESSION_COOKIE, mint_user_token(uid), httponly=True, samesite="lax",
+        secure=request.url.scheme == "https" or _browser_origin_scheme(request) == "https",
+        max_age=30 * 24 * 3600, path="/",
+    )
+    return resp
+
+
 @app.post("/api/session")
 def create_session(request: Request):
-    """Issue (or refresh) the browser session. The user id is chosen by the
-    server, never by the client; an existing valid session is kept."""
-    from fastapi.responses import JSONResponse
-
-    from app.auth import auth_configured, mint_user_token
+    """Refresh a valid session, or create a visitor when invitations are off."""
+    from app.admin import invites
 
     if not auth_configured():
         raise HTTPException(503, detail={"code": "auth_not_configured", "message": "AUTH_SECRET 未配置，接口已关闭"})
-    uid = session_user(request) or new_anonymous_user_id()
-    resp = JSONResponse({"ok": True, "status": "session", "data": {"user_id": uid}})
-    resp.set_cookie(
-        SESSION_COOKIE,
-        mint_user_token(uid),
-        httponly=True,
-        samesite="lax",
-        secure=request.url.scheme == "https",
-        max_age=30 * 24 * 3600,
-        path="/",
-    )
-    return resp
+    uid = session_user(request)
+    if invites.required() and not invites.permits(uid):
+        raise HTTPException(401, detail={"code": "invite_required", "message": "请使用有效邀请码登录"})
+    return _session_response(request, uid or new_anonymous_user_id())
+
+
+@app.post("/api/invite/login")
+async def invite_login(request: Request):
+    import json
+    from starlette.concurrency import run_in_threadpool
+    from app.admin import invites
+    from app.admin.users import check_enabled
+
+    if not invites.required():
+        raise HTTPException(404, "邀请码登录未启用")
+    if not auth_configured():
+        raise HTTPException(503, "登录暂不可用")
+    origin = _browser_origin_scheme(request)
+    if request.headers.get("origin") and (not origin or (request.url.scheme == "https" and origin != "https")):
+        raise HTTPException(403, "请从当前网站登录")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip() != "application/json":
+        raise HTTPException(415, "请从登录页提交邀请码")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 512:
+            raise HTTPException(413, "邀请码格式无效")
+        body.extend(chunk)
+    try:
+        data = json.loads(body)
+        code = data.get("code") if isinstance(data, dict) else None
+    except (ValueError, RecursionError):
+        code = None
+    uid = await run_in_threadpool(invites.owner_for_code, code.strip()) if isinstance(code, str) else None
+    if not uid:
+        raise HTTPException(401, "邀请码无效或已撤销")
+    await run_in_threadpool(check_enabled, uid)
+    return _session_response(request, uid)
 
 
 def _require_user(user_id: Optional[str]) -> str:
@@ -267,7 +314,20 @@ def _apply_confirm_transaction(
         except Exception:
             raise NodeWriteFailure(_fail_closed(NODE_FAILED))
     else:
-        graph_out["state"] = {"confirmed": confirmed, "messages": [], "draft": (snap.get("values") or {}).get("draft")}
+        values = snap.get("values") or {}
+        draft = dict(values.get('draft') or {})
+        if values.get('work_report') and confirmed:
+            # Completed report cards may be reopened and edited. Keep the durable
+            # checkpoint in sync, so a later decision without edits cannot undo it.
+            from app.agent.harness.guardrails import guard_text
+            for key, maximum in (('title', 200), ('body', 6000)):
+                value = (edits or {}).get(key)
+                if isinstance(value, str) and value.strip():
+                    draft[key] = guard_text(value[:maximum], user_id=user_id, where='work_report_override')
+            saved = update_thread_state(thread_id, {'draft': draft, 'confirmed': True})
+            if saved['state'].get('error'):
+                raise NodeWriteFailure(saved['state'])
+        graph_out["state"] = {"confirmed": confirmed, "messages": [], "draft": draft}
 
     state = dict(graph_out.get("state") or {})
     if str(state.get("error") or "").startswith((NODE_FAILED, GUARD_UNAVAILABLE)):
@@ -473,6 +533,8 @@ def health() -> dict[str, Any]:
 @app.get("/api/capabilities")
 def api_capabilities() -> dict[str, Any]:
     caps = capabilities()
+    from app.agent.execution import capabilities_view
+    caps["personal_assistant"] = capabilities_view()
     caps["gateway"] = gateway_info()
     from app.channels import feishu_client, openclaw_wechat
     from app.channels.registry import list_adapters
@@ -612,11 +674,14 @@ def confirm(body: ConfirmRequest) -> ApiResponse:
             status_code=exc.http_status,
             detail={"message": exc.message, "code": exc.code, "thread_id": body.thread_id},
         ) from exc
+    from app.agent.execution import confirmation_receipt, save_receipt
+    outcome = confirmation_receipt(body.confirmed, result['awaiting_confirm'])
+    save_receipt(body.user_id, body.thread_id, 'confirm', outcome)
     return ApiResponse(
         thread_id=result["thread_id"],
         status=result["status"],
         awaiting_confirm=result["awaiting_confirm"],
-        data=_with_confirm_flags(result["data"], result["awaiting_confirm"]),
+        data={**_with_confirm_flags(result["data"], result["awaiting_confirm"]), 'execution':outcome},
     )
 
 
@@ -850,7 +915,7 @@ def continue_budget(body: ContinueTaskRequest, uid: str = Depends(require_user))
 
 @app.post("/api/chat")
 def chat(body: ChatRequest) -> ApiResponse:
-    return turn_results.run(body.request_id, lambda: _chat(body))
+    return turn_results.run(body.request_id, lambda: _chat_with_receipt(body))
 
 
 @app.get("/api/turns/{request_id}")
@@ -945,6 +1010,66 @@ def _chat(body: ChatRequest) -> ApiResponse:
 
     selected = intent_state["intent_result"]["rule_id"].removeprefix("model_tool:")
     previous = (get_thread_snapshot(tid).get("values") or {}) if body.thread_id else {}
+    if selected.startswith('morning.'):
+        from app.morning.chat import respond as respond_morning
+        saved = update_thread_state(tid, {'user_id':body.user_id,'thread_id':tid,'pending_todo':None,'pending_worklog':None,'pending_schedule':None,'pending_weather':None})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved,'chat',user_id=body.user_id)
+        return ApiResponse(thread_id=tid,status='morning',data=respond_morning(body.user_id,selected,msg))
+    pending_todo = previous.get('pending_todo')
+    continuing_todo = pending_todo and intent_state['intent_result']['rule_id'] in ('model_tool:none', 'chat_fallback', 'model_tool:assistant.status', 'model_tool:todo.list')
+    if selected.startswith('todo.') or selected == 'assistant.status' or continuing_todo:
+        from app.todos.chat import respond as respond_todo
+        todo_selected = pending_todo['tool'] if continuing_todo else selected
+        saved = update_thread_state(tid, {'user_id': body.user_id, 'thread_id': tid,
+                                         'pending_weather': None, 'pending_worklog': None, 'pending_schedule': None})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved, 'chat', user_id=body.user_id)
+        data = respond_todo(body.user_id, todo_selected, msg, pending_todo if pending_todo and pending_todo['tool']==todo_selected else None, selected_tool=selected)
+        if data is None and selected in ('assistant.status','todo.list'):
+            data = respond_todo(body.user_id, selected, msg)
+        saved = update_thread_state(tid, {'pending_todo': data.pop('_pending_todo', None) if data else None})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved, 'chat', user_id=body.user_id)
+        if data is not None:
+            return ApiResponse(thread_id=tid, status='todos', data=data)
+    elif pending_todo:
+        update_thread_state(tid, {'pending_todo': None})
+    pending_weather = previous.get('pending_weather')
+    continuing_weather = pending_weather and intent_state['intent_result']['rule_id'] in ('model_tool:none', 'chat_fallback')
+    if selected == 'weather_lookup' or continuing_weather:
+        from app.agent.weather_chat import respond as respond_weather
+        saved = update_thread_state(tid, {'user_id': body.user_id, 'thread_id': tid,
+                                         'pending_worklog': None, 'pending_schedule': None})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved, 'chat', user_id=body.user_id)
+        data = respond_weather(body.user_id, msg, pending_weather)
+        saved = update_thread_state(tid, {'pending_weather': data.pop('_pending_weather', None) if data else None})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved, 'chat', user_id=body.user_id)
+        if data is not None:
+            return ApiResponse(thread_id=tid, status='weather', data=data)
+    elif pending_weather:
+        update_thread_state(tid, {'pending_weather': None})
+    pending_worklog = previous.get("pending_worklog")
+    continuing_worklog = pending_worklog and intent_state["intent_result"]["rule_id"] in (
+        "model_tool:none", "chat_fallback",
+    )
+    if selected.startswith("worklog.") or continuing_worklog:
+        from app.worklog.chat import respond as respond_worklog
+        if continuing_worklog:
+            selected = pending_worklog['tool']
+        saved = update_thread_state(tid, {"user_id": body.user_id, "thread_id": tid})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved, 'chat', user_id=body.user_id)
+        data = respond_worklog(body.user_id, selected, msg, pending_worklog)
+        saved = update_thread_state(tid, {'pending_worklog': data.pop('_pending_worklog', None) if data else None})
+        if saved['state'].get('error'):
+            return _chat_intent_response(saved, 'chat', user_id=body.user_id)
+        if data is not None:
+            return ApiResponse(thread_id=tid, status='worklog', data=data)
+    elif pending_worklog:
+        update_thread_state(tid, {'pending_worklog': None})
     pending_schedule = previous.get("pending_schedule")
     continuing_schedule = pending_schedule and intent_state["intent_result"]["rule_id"] in (
         "model_tool:none", "chat_fallback",
@@ -1510,9 +1635,13 @@ def api_bind_complete(body: BindCompleteRequest, request: Request) -> dict[str, 
     from app.channels.base import ChannelReply
     from app.channels.gateway import _channel_label, _mask, notify
 
+    from app.admin import invites
+    from app.admin.users import check_enabled
+
     uid = session_user(request)
-    if not uid:
+    if not uid or not invites.permits(uid):
         raise HTTPException(401, {"code": "session_required", "message": "会话已失效，请刷新页面后再点确认绑定"})
+    check_enabled(uid)
     row = _link_or_410(body.token, "bind")
     if not links.consume(body.token, "bind"):
         raise HTTPException(410, {"code": "link_invalid", "message": "链接已失效，请回到对话里重新获取"})
@@ -1777,8 +1906,29 @@ if STATIC.exists():
 
 
 @app.get("/")
-def index():
-    return _versioned_page("index.html")
+def index(request: Request):
+    from app.admin import invites
+
+    if invites.required() and not invites.permits(session_user(request)):
+        return RedirectResponse("/invite", headers={"Cache-Control": "no-store"})
+    response = _versioned_page("index.html")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/invite", include_in_schema=False)
+def invite_page():
+    from app.admin import invites
+
+    if not invites.required():
+        return RedirectResponse("/", headers={"Cache-Control": "no-store"})
+    response = _versioned_page("invite.html")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    )
+    return response
 
 
 def main() -> None:
@@ -1802,7 +1952,7 @@ def admin_spa(path: str = ""):
                "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}
     if path in {"admin.js", "admin.css"}:
         return FileResponse(STATIC / "admin" / path, headers=headers)
-    if path and path not in {"users", "routes", "prompts", "audit", "login"}:
+    if path and path not in {"users", "routes", "prompts", "audit", "login", "invites"}:
         raise HTTPException(404)
     return FileResponse(STATIC / "admin" / "index.html", headers=headers)
 
@@ -1819,3 +1969,42 @@ if __name__ == "__main__":
 
 from app.agent.schedules.api import router as schedules_router
 app.include_router(schedules_router)
+
+from app.worklog.api import router as worklog_router
+app.include_router(worklog_router)
+
+from app.todos.api import router as todos_router
+app.include_router(todos_router)
+
+
+def _chat_with_receipt(body):
+    response = _chat(body)
+    from app.agent.execution import receipt
+    data = response.data
+    if isinstance(data, dict) and (data.get('execution') or response.status in ('schedules', 'worklog', 'weather')):
+        if not data.get('execution'):
+            if data.get('schedule_proposal') or (data.get('work_report') or {}).get('awaiting_confirm'):
+                state = 'awaiting_confirmation'
+            elif data.get('error') or data.get('ok') is False:
+                state = 'failed'
+            elif data.get('status') == 'unknown' or ('ok' in data and data['ok'] is None):
+                state = 'unknown'
+            else:
+                state = 'succeeded'
+            data['execution'] = receipt(state)
+        try:
+            from app.data_access.execution_receipts import add
+            add(body.user_id, response.thread_id, response.status, data['execution'])
+        except Exception:
+            __import__('logging').getLogger(__name__).warning('Execution receipt unavailable', exc_info=False)
+    return response
+
+
+@app.get('/api/execution-status')
+def execution_status():
+    from app.data_access import current_user
+    from app.data_access.execution_receipts import recent
+    return {'data': recent(current_user())}
+
+from app.morning.api import router as morning_router
+app.include_router(morning_router)

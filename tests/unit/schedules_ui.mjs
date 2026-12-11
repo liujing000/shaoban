@@ -83,7 +83,7 @@ for (const [operation, label] of [["create", "创建"], ["update", "修改"], ["
     const entry = { id, type: "schedule_confirm", data: { proposal: { id, operation, preview: schedule } } };
     store.add(entry);
     const root = context.buildCard(entry, false);
-    assert.ok(root.textContent.includes("一次性 · 2026-12-01 15:00 · Asia/Shanghai"));
+    assert.ok(root.textContent.includes("一次性 · 2026-12-01 15:00 · 北京时间（UTC+8）"));
     await findButton(root, confirmed ? `确认${label}` : "取消").events.click();
     assert.deepEqual(calls.at(-1), [id, confirmed]);
     assert.equal(root.querySelectorAll("button").length, 0);
@@ -117,10 +117,10 @@ vm.runInContext("body = $('schedulesBody')", context);
 for (const run_at of ["2026-12-01T15:00", "2026-12-01T15:00:00+08:00", "2026-12-01T07:00:00Z"]) {
   schedule.trigger.run_at = run_at;
   await context.loadDetail(1);
-  assert.ok(body.textContent.includes("一次性 · 2026-12-01 15:00 · Asia/Shanghai"));
+  assert.ok(body.textContent.includes("一次性 · 2026-12-01 15:00 · 北京时间（UTC+8）"));
   assert.equal(body.querySelectorAll("input").find(el => el.type === "datetime-local").value, "2026-12-01T15:00");
   root = context.buildCard(pending, false);
-  assert.ok(root.textContent.includes("一次性 · 2026-12-01 15:00 · Asia/Shanghai"));
+  assert.ok(root.textContent.includes("一次性 · 2026-12-01 15:00 · 北京时间（UTC+8）"));
 }
 
 // C custom prompt edits, idle badge and truthful email delivery history.
@@ -173,3 +173,24 @@ for (const savedDelivery of ["in_app,channel", "both"]) {
   assert.equal(body.querySelectorAll("select")[0].value, "both");
   assert.equal(body.querySelectorAll("textarea")[0].value, `合成修改：${savedDelivery}`);
 }
+
+// Human-readable Beijing labels must never be sent to the scheduling backend.
+schedule.tz = "Asia/Shanghai";
+await context.loadDetail(1);
+const zoneInput = body.querySelectorAll("input")[1];
+assert.equal(zoneInput.value, "北京时间（UTC+8）");
+body.querySelectorAll("form")[0].events.submit({ preventDefault() {} });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.at(-1)[1].tz, undefined);
+assert.equal(calls.at(-1)[1].trigger, undefined);
+await context.loadDetail(1);
+body.querySelectorAll("input")[1].value = "Asia/Tokyo";
+body.querySelectorAll("form")[0].events.submit({ preventDefault() {} });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.at(-1)[1].tz, "Asia/Tokyo");
+await context.loadDetail(1);
+body.querySelectorAll("input")[1].value = "北京时间";
+body.querySelectorAll("form")[0].events.submit({ preventDefault() {} });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(calls.at(-1)[1].tz, "Asia/Shanghai");
+assert.equal(schedule.tz, "Asia/Shanghai");

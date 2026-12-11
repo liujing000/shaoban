@@ -14,6 +14,8 @@ const KIND_LABELS = {
 };
 
 export function kindLabel(kind) {
+  if (kind === "morning_brief") return "晨间简报";
+  if (kind === "daily_report") return "工作日报";
   return KIND_LABELS[kind] || "记忆";
 }
 

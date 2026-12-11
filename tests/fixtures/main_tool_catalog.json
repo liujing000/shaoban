@@ -1,6 +1,7 @@
 {
-  "source_commit": "generic-agent rewrite (31 tools, memory_facts_search flag-gated)",
+  "source_commit": "morning brief fixed-city extension (42 tools)",
   "names": [
+    "assistant.status",
     "draft_text",
     "fetch_feed",
     "get_hn",
@@ -17,6 +18,8 @@
     "memory_search",
     "memory_update",
     "memory_write",
+    "morning.brief",
+    "morning.list",
     "proactive.deliver",
     "profile_read",
     "profile_save",
@@ -30,9 +33,17 @@
     "schedule.update",
     "search_social",
     "summarize_turn",
+    "todo.create",
+    "todo.list",
+    "todo.update",
+    "weather_lookup",
     "web_fetch",
-    "web_search"
+    "web_search",
+    "worklog.list",
+    "worklog.record",
+    "worklog.report",
+    "worklog.update"
   ],
-  "catalog_sha256": "45e8994f2fd677a8200b1cdae7a4d7bc5c3654e3c939d7686c4f2727eeba81e4",
-  "model_catalog_sha256": "5eece99b8dd3d428705ec972d15d1d79f662bd0178e3af1c6661f15486d3149d"
+  "catalog_sha256": "44f9b67c7b9707affb080ba438a18f279d31a27b1fe5acf3370f5946d330a7f1",
+  "model_catalog_sha256": "e7cba69d3e00f093a655496db2f0d73ef97ed6e1bec699a0569e7702fc6cf7b5"
 }

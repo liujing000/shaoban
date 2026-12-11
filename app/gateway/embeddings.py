@@ -6,7 +6,7 @@ from typing import Sequence
 
 from app.feature_flags import memory_vector_enabled
 from app.gateway import providers
-from app.gateway.config import get_config
+from app.gateway.config import get_base_config as get_config
 
 DIMENSIONS = 1024
 DEFAULT_MODEL = "BAAI/bge-m3"

@@ -399,9 +399,13 @@ def _finalize(ctx: _Ctx, reply: ChannelReply) -> ChannelReply:
 def handle_inbound(parsed: dict[str, Any], default_channel: str) -> dict[str, Any]:
     from app.data_access import user_scope, system_scope
     from app.data_access.channel_identity import resolve_channel_identity as resolve_user_id
+    from app.admin import invites
+
     inbound = dict(parsed.get("inbound") or {})
     channel = canonical_name(str(inbound.get("channel") or default_channel))
     uid = resolve_user_id(channel, str(inbound.get("external_user_id") or ""))
+    if uid and invites.required() and not invites.permits(uid):
+        uid = None
     parsed = {**parsed, "inbound": {**inbound, "user_id": uid}}
     if uid:
         with user_scope(uid):

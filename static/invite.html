@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>邀请码登录 · 少伴</title>
+  <link rel="stylesheet" href="/static/invite.css?v=__APP_VERSION__">
+  <script type="module" src="/static/js/invite.js?v=__APP_VERSION__"></script>
+</head>
+<body>
+  <main>
+    <div class="brand"><span aria-hidden="true">伴</span> 少伴</div>
+    <h1>用邀请码登录</h1>
+    <p>输入管理员发给你的邀请码，即可进入少伴。</p>
+    <form id="inviteForm">
+      <label for="inviteCode">邀请码</label>
+      <input id="inviteCode" type="password" required maxlength="64" autocomplete="off" spellcheck="false">
+      <button id="inviteSubmit" type="submit">进入少伴</button>
+      <p id="inviteMessage" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>

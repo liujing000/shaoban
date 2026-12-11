@@ -229,17 +229,24 @@ def node_chat(state: AgentState) -> dict[str, Any]:
 
                 logging.getLogger("crisis").warning("crisis_reply_fixed_block elapsed=%.1fs", _time.monotonic() - t_start)
         else:
-            from app.agent.crawl_tools import source_context, CRAWL_TOOLS
+            from app.agent.crawl_tools import (source_context, CRAWL_TOOLS,
+                                               SOURCE_UNAVAILABLE, PROTOCOL_FAILURE,
+                                               contains_tool_protocol)
+            sources = None
             if result.rule_id in {"model_tool:" + name for name in CRAWL_TOOLS}:
-                system += source_context(msg, state)
-            raw = chat_text(
-                system,
-                f"{context}\n{msg}" if context else msg,
-                task="chat",
-                # No key configured: show the offline placeholder (it says how to
-                # configure a model) instead of pretending the model was slow.
-                fallback=FALLBACK_REPLY if has_llm() else "",
-            )
+                sources = source_context(msg, state)
+                system += sources
+            if sources is not None and getattr(sources, "available", True) is False:
+                raw = SOURCE_UNAVAILABLE
+            else:
+                raw = chat_text(
+                    system,
+                    f"{context}\n{msg}" if context else msg,
+                    task="chat",
+                    fallback=FALLBACK_REPLY if has_llm() else "",
+                )
+            if contains_tool_protocol(raw):
+                raw = PROTOCOL_FAILURE
         # Scan before parsing can discard or rewrite leaked prompt text.
         profile = load_profile(state)
         raw = guard_text(raw, user_id=uid, profile=profile, inputs=(msg,), where="chat_raw")

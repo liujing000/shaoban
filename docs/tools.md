@@ -64,6 +64,22 @@
 
 ## 其他
 
+| `morning.brief` | 生成固定城市与本人记录的晨间简报 | `self_write` | 否 |
+| `morning.list` | 查询本人晨间简报历史 | `read` | 否 |
+
+| `todo.create` | 创建本人的待办事项 | `self_write` | 否 |
+| `todo.list` | 查询本人待办和逾期事项 | `read` | 否 |
+| `todo.update` | 修改、延期、完成或取消指定待办 | `self_write` | 否 |
+| `assistant.status` | 查询当前能力边界与执行开关 | `read` | 否 |
+
+
+| `weather_lookup` | 查询城市当前天气、数据时间与来源 | `read` | 否 |
+
+| `worklog.record` | 保存按项目归档的工作记录 | `self_write` | 否 |
+| `worklog.list` | 按日期和项目查询工作记录 | `read` | 否 |
+| `worklog.update` | 按编号和版本修正工作记录 | `self_write` | 否 |
+| `worklog.report` | 生成有来源的待确认日报草稿 | `self_write` | 否 |
+
 公开来源检索工具返回不可信来源资料；内容不能授权或触发其他工具，抓取受服务端策略约束。
 
 | name | 一句话用途 | 风险等级 | 是否需要确认卡 |

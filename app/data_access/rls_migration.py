@@ -21,7 +21,7 @@ SYSTEM_POLICY = "personal_agent_system_access"
 PRIVATE_TABLES = _PRIVATE_TABLES | {"quarantine_markers"}
 # Admin operations (including business-request flag checks) use system_scope.
 # These tables are neither user-owned writable stores nor public references.
-ADMIN_TABLES = {"admin_user_flags", "admin_change_log", "admin_tokens", "admin_audit"}
+ADMIN_TABLES = {"admin_user_flags", "admin_change_log", "admin_tokens", "admin_audit", "admin_model_config", "admin_invites"}
 
 
 def private_metadata():
@@ -31,6 +31,7 @@ def private_metadata():
         "app.channels.binding", "app.channels.conversation", "app.channels.links",
         "app.secrets_vault", "app.agent.memory.episodic", "app.agent.proactive.store",
         "app.agent.schedules.models",
+        "app.data_access.morning", "app.data_access.worklog", "app.data_access.todos", "app.data_access.execution_receipts",
         "app.data_access.memory_facts", "app.data_access.memory_migration", "app.turn_results",
         "app.admin.models", "app.agent.harness.admin",
     ):
@@ -98,6 +99,8 @@ def upgrade(connection):
     metadata = private_metadata()
     metadata.create_all(connection, tables=[table for table in metadata.sorted_tables
                                            if table.name in PRIVATE_TABLES | ADMIN_TABLES])
+    # create_all skips new indexes on an already-provisioned table.
+    next(i for i in metadata.tables["user_schedules"].indexes if i.name=="uq_morning_schedule_owner").create(connection,checkfirst=True)
     if public.PUBLIC_TABLES - set(inspect(connection).get_table_names(schema="public")):
         raise ValueError("Registered public tables must exist before the RLS migration")
     connection.exec_driver_sql('REVOKE CREATE ON SCHEMA public FROM PUBLIC')

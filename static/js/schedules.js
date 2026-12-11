@@ -1,7 +1,7 @@
 import { $, h, toast } from "./core.js?v=__APP_VERSION__";
 import { api, friendlyError } from "./api.js?v=__APP_VERSION__";
 
-const KINDS = { one_shot_reminder: "一次性提醒", custom_nl: "自定义指令" };
+const KINDS = { one_shot_reminder: "一次性提醒", custom_nl: "自定义指令", daily_report: "工作日报", morning_brief: "晨间简报" };
 const kindLabel = (kind) => KINDS[kind] || "定时任务";
 const STATES = { active: "已启用", paused: "已冻结", paused_idle: "14 天未活跃，已暂停", completed: "已完成", deleted: "已删除" };
 const stateLabel = (s) => s.paused_by_idle ? STATES.paused_idle : STATES[s.status];
@@ -10,7 +10,9 @@ const RESULTS = { running: "运行中", success: "成功", failed: "失败" };
 let panel, body, generation = 0;
 const button = (text, onClick, cls = "btn btn-ghost btn-sm") => h("button", { type: "button", class: cls, text, onClick });
 const date = (value, tz) => value ? new Intl.DateTimeFormat("zh-CN", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—";
-const summary = (s) => s.trigger.type === "cron" ? `定时 ${s.trigger.expr} · ${s.tz}` : s.trigger.type === "interval" ? `每 ${s.trigger.every_seconds} 秒 · ${s.tz}` : `一次性 · ${localValue(s.trigger.run_at || "", s.tz).replace("T", " ")} · ${s.tz}`;
+const scheduleZoneLabel = (tz) => tz === "Asia/Shanghai" ? "北京时间（UTC+8）" : tz;
+const scheduleZoneValue = (value) => ["北京时间（UTC+8）", "北京时间", "北京时区"].includes(value.trim()) ? "Asia/Shanghai" : value.trim();
+const summary = (s) => s.trigger.type === "cron" ? `定时 ${s.trigger.expr} · ${scheduleZoneLabel(s.tz)}` : s.trigger.type === "interval" ? `每 ${s.trigger.every_seconds} 秒 · ${scheduleZoneLabel(s.tz)}` : `一次性 · ${localValue(s.trigger.run_at || "", s.tz).replace("T", " ")} · ${scheduleZoneLabel(s.tz)}`;
 const errorText = (err) => err.status === 422 ? err.message : friendlyError(err).text;
 
 export function initSchedules() {
@@ -45,7 +47,7 @@ async function loadList() {
       body.append(h("button", { type: "button", class: "schedule-row", onClick: () => loadDetail(s.id) }, [
         h("span", { class: "schedule-row-head" }, [h("strong", { text: s.name }), h("span", { class: "badge", text: stateLabel(s) })]),
         h("span", { text: kindLabel(s.job_kind) }),
-        h("span", { text: `下次：${date(s.next_run_at, s.tz)} · ${s.tz}` }),
+        h("span", { text: `下次：${date(s.next_run_at, s.tz)} · ${scheduleZoneLabel(s.tz)}` }),
         h("span", { class: "dw-note", text: `运行次数 ${s.run_count} · 上次 ${RESULTS[s.last_status] || "尚未运行"}` }),
       ]));
     }
@@ -72,7 +74,7 @@ async function loadDetail(id) {
     const form = h("form", { class: "schedule-form" });
     const field = (label, input) => { form.append(h("label", {}, [h("span", { text: label }), input])); return input; };
     const name = field("名称", h("input", { value: s.name, required: true, maxlength: 256 }));
-    const tz = field("时区", h("input", { value: s.tz, required: true }));
+    const tz = field("时区", h("input", { value: scheduleZoneLabel(s.tz), required: true }));
     const cron = s.trigger.type === "cron" ? s.trigger.expr.split(/\s+/) : [];
     const clock = cron.length === 5 && /^\d+$/.test(cron[0]) && /^\d+$/.test(cron[1]);
     const time = field(s.trigger.type === "once" ? "提醒时间（任务时区）" : s.trigger.type === "interval" ? "执行间隔（秒）" : clock ? "运行时间（任务时区）" : "定时表达式（分 时 日 月 星期）",
@@ -97,8 +99,9 @@ async function loadDetail(id) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const patch = { name: name.value, prompt_text: prompt.value, delivery: delivery.value, channel_preference: channel.value };
-      if (tz.value !== s.tz) patch.tz = tz.value;
-      if (time.value !== originalTime || tz.value !== s.tz) {
+      const zone = scheduleZoneValue(tz.value);
+      if (zone !== s.tz) patch.tz = zone;
+      if (time.value !== originalTime || zone !== s.tz) {
         const trigger = { ...s.trigger };
         delete trigger.tz;
         if (trigger.type === "once") trigger.run_at = time.value;
@@ -142,6 +145,7 @@ export function scheduleConfirmCard(entry, ctx) {
     h("p", { text: kindLabel(s.job_kind) }), h("p", { text: summary(s) }),
     h("p", { text: `下次：${date(s.next_run_at, s.tz)}` }),
     h("p", { text: s.prompt_text }),
+    ...(s.execution_note ? [h("p", { class: "dw-note", text: s.execution_note })] : []),
     h("p", { class: "dw-note", text: deliveryLabel(s) }), actions, status,
   ]);
   const render = () => {

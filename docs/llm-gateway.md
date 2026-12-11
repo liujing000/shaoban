@@ -145,3 +145,17 @@ python scripts/load_chat.py --base http://127.0.0.1:8788 -c 8 -n 34
 4. **Render 侧**：free 档 0.1 CPU 撑不住 8 并发的 TLS + LangGraph；升级 Starter 或以上，并查看 QA 时段的 Events 是否有重启/OOM。
 5. 用 `GET /api/llm/usage` 观察 `throttled_429`、`waited`、各模型平均耗时，以此调并发额度。
 
+
+## 管理后台配置公共聊天模型
+
+管理员登录 `/admin#routes` 后打开「模型设置」。如果还没有令牌，在部署机器的项目目录生成一个，并保存终端中显示的令牌：
+
+```bash
+.venv/bin/python scripts/admin_tokens.py create model-admin --scopes 'routes:read|routes:write|routes:publish'
+```
+
+选择服务商，填写模型 ID。界面会显示该服务商的 API 地址。API Key 留空时会优先保留同服务商已保存的密钥，否则使用服务器上该服务商的专用环境变量，例如 `DEEPSEEK_API_KEY`。OpenAI 预设读取专用的 `ADMIN_OPENAI_API_KEY`，这样可以和服务器给兼容网关使用的密钥分开配置。默认让 STRONG 与 FAST 共用服务商、模型和密钥，也可以分别配置。
+
+「测试连接」发送固定的测试消息并校验 JSON 回复。「验证并启用」会用所提交的设置重新验证，两档通过后才更新。需要设置并持久保管 `SECRETS_FERNET_KEY`，使用 PostgreSQL 的部署需先执行现有 RLS 升级命令。模型配置和密钥加密写入数据库，API 只返回服务商、模型和密钥状态。下一次调用会读取新配置，无需重启。
+
+启用后，公共聊天任务使用后台配置的 FAST / STRONG，向量和重排沿用服务器配置。「恢复服务器配置」移除后台设置及其保存的密钥，并恢复服务器上的模型链。使用当前管理员配置的用户共享服务商账户的额度。

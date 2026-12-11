@@ -43,7 +43,7 @@ export function initDrawer(options) {
   $("drawerBody").append(
     h("p", { class: "drawer-tip", text: "可选项 — 不填也能用。在对话里告诉我，我会自动记住。" }),
     h("section", { class: "drawer-section", "aria-labelledby": "dwProfileTitle" }, [
-      h("h3", { class: "drawer-section-title", id: "dwProfileTitle", text: "小助记住了什么" }),
+      h("h3", { class: "drawer-section-title", id: "dwProfileTitle", text: "少伴记住了什么" }),
       profileBox,
     ]),
     h("section", { class: "drawer-section", "aria-labelledby": "dwMemoryTitle" }, [
@@ -101,7 +101,7 @@ export function setProfile(next, owner) {
   profileOwner = owner;
   if (changed) {
     profileRevision++;
-    if (typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("profile-updated"));
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("profile-updated"));
   }
   profileError = "";
   renderProfile();
@@ -146,6 +146,7 @@ export function openDrawer({ focusField = "", section = "" } = {}) {
   const drawer = $("drawer");
   if (!isOpen) {
     isOpen = true;
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-drawer-open"));
     drawer.inert = false;
     drawer.removeAttribute("inert");
     drawer.classList.add("is-open");
@@ -186,6 +187,7 @@ export function closeDrawer() {
   $("backdrop").classList.remove("is-open");
   $("btnProfile").setAttribute("aria-expanded", "false");
   if (hadFocus || document.activeElement === document.body) $("btnProfile").focus();
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-drawer-close"));
 }
 
 function syncMode() {

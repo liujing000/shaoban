@@ -1,9 +1,11 @@
 """Users endpoints; every operation uses the existing harness dependencies."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from typing import Annotated
 
 from app.agent.harness.admin import ALL_SCOPES, AdminPrincipal, AuditedAdminRoute, require_scope
-from app.admin import users
+from app.admin import invites, model_routes, users
 from app.admin.models import AdminChangeLog
 from app.admin.store import session
 
@@ -57,3 +59,64 @@ def changes(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
         return {"items": [{c.name: getattr(row, c.name) for c in AdminChangeLog.__table__.columns}
                           for row in s.scalars(select(AdminChangeLog).order_by(
                               AdminChangeLog.id.desc()).offset(offset).limit(limit))]}
+
+
+def _admin_body(schema, error="模型配置格式无效，请检查服务商、模型名称和 API Key"):
+    async def parse(request: Request):
+        # Validate explicitly so FastAPI cannot echo invalid secret-bearing inputs.
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 8192:
+                raise HTTPException(413, "模型配置内容过长")
+            body.extend(chunk)
+        try:
+            return schema.model_validate_json(body)
+        except ValidationError:
+            raise HTTPException(422, error) from None
+    return parse
+
+
+@router.get("/model-routes", dependencies=[Depends(require_scope("routes:read"))])
+def get_model_routes():
+    return model_routes.view()
+
+
+@router.post("/model-routes/test")
+def test_model_routes(principal: AdminPrincipal = Depends(require_scope("routes:write")),
+                      data=Depends(_admin_body(model_routes.ModelUpdate))):
+    return model_routes.test_connection(data)
+
+
+@router.put("/model-routes")
+def publish_model_routes(principal: AdminPrincipal = Depends(require_scope("routes:publish")),
+                         data=Depends(_admin_body(model_routes.ModelUpdate))):
+    return model_routes.publish(data, principal)
+
+
+@router.post("/model-routes/restore")
+def restore_model_routes(principal: AdminPrincipal = Depends(require_scope("routes:publish")),
+                         data=Depends(_admin_body(model_routes.RestoreInput))):
+    return model_routes.restore(data.version, principal)
+
+
+class InviteInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+@router.get("/invites", dependencies=[Depends(require_scope("invites:manage"))])
+def invite_list():
+    return {"items": invites.list_invites(), "required": invites.required()}
+
+
+@router.post("/invites", status_code=201)
+def invite_create(principal: AdminPrincipal = Depends(require_scope("invites:manage")),
+                  data=Depends(_admin_body(InviteInput, "请填写 1 至 80 个字符的用途备注"))):
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(invites.create(data.label, principal), status_code=201, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/invites/{invite_id}/revoke")
+def invite_revoke(invite_id: str, principal: AdminPrincipal = Depends(require_scope("invites:manage"))):
+    return invites.revoke(invite_id, principal)

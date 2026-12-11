@@ -37,12 +37,16 @@ class AgentState(TypedDict, total=False):
     intent_input_fields: list[str]
     profile: ProfileDict
     draft_request: str
+    work_report: Optional[dict[str, Any]]
     draft: DraftDict
     confirmed: bool
     confirm_payload: dict[str, Any]
     messages: list[dict[str, str]]
     conversation_context: dict[str, Any]
     pending_schedule: Optional[dict[str, Any]]
+    pending_worklog: Optional[dict[str, Any]]
+    pending_todo: Optional[dict[str, Any]]
+    pending_weather: Optional[dict[str, Any]]
     failed_step: Optional[str]
     error: Optional[str]
     # --- Agent loop (budgets + counters; checkpointed) ---

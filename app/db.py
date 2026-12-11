@@ -65,6 +65,10 @@ _schema_lock = threading.RLock()
 
 
 def init_db() -> None:
+    from app.data_access import execution_receipts as receipt_models
+    from app.data_access import todos as todo_models
+    from app.data_access import morning as morning_models
+    from app.data_access import worklog as worklog_models  # noqa: F401
     from app.agent.schedules import models as schedule_models  # noqa: F401
     from app.admin.models import AdminChangeLog, AdminUserFlag  # noqa: F401
     from app.data_access.memory_facts import MemoryFact  # noqa: F401
@@ -77,6 +81,7 @@ def init_db() -> None:
     if outer is not None:
         # Inside BEGIN IMMEDIATE: DDL must use the same connection or it waits on our own lock.
         Base.metadata.create_all(outer.connection())
+        next(i for i in schedule_models.Schedule.__table__.indexes if i.name=="uq_morning_schedule_owner").create(outer.connection(),checkfirst=True)
         return
     with _schema_lock, ENGINE.begin() as connection:
         if not set(Base.metadata.tables) <= set(inspect(connection).get_table_names()):
@@ -84,6 +89,7 @@ def init_db() -> None:
             # database writer before create_all rechecks and creates tables.
             connection.execute(text("BEGIN IMMEDIATE"))
         Base.metadata.create_all(connection)
+        next(i for i in schedule_models.Schedule.__table__.indexes if i.name=="uq_morning_schedule_owner").create(connection,checkfirst=True)
 
 
 _memory_lock = threading.Lock()

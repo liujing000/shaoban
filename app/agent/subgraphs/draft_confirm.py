@@ -68,6 +68,9 @@ def node_draft(state: AgentState) -> dict[str, Any]:
 
     def act(ctx, p: Plan) -> dict[str, Any]:
         try:
+            if state.get("work_report"):
+                from app.worklog.service import render_snapshot
+                return render_snapshot(state["work_report"], p.args["feedback"])
             return draft_text(request, profile, memory=p.args["memory"], feedback=p.args["feedback"] or None)
         except Exception as exc:
             failures.append(exc)

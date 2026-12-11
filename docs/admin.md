@@ -12,15 +12,27 @@
 | `traces:read` | 已有轨迹及反馈列表 |
 | `feedback:write` | 已有反馈导出 |
 | `prompts:read`, `prompts:write`, `prompts:publish` | 预留，下一期 |
-| `routes:read`, `routes:write`, `routes:publish` | 预留，下一期 |
+| `routes:read`, `routes:write`, `routes:publish` | 查看公共模型、测试连接、启用或恢复服务器配置 |
 | `*` | 全部权限 |
 
 `GET /api/admin/me` 可供任何有效管理令牌查询身份和权限。用户列表参数为 `q`、`disabled`、`limit`、`offset`。详情默认只显示记忆 SHA-256 / 字符数；`?reveal=1` 返回经过密钥清理的原文，并记录访问审计。界面显示原文前需要输入「确认」。档案正文不可编辑，记忆不可删除；用量暂未聚合。
 
 在用户详情抽屉点击禁用 / 解禁，输入「确认」后提交。禁用对已有用户令牌和 Cookie 的下一次受保护业务请求立即生效（403），不取消已经开始的请求。状态与 `admin_change_log` 在同一事务中提交；审计或变更日志写入失败时返回 503。重复禁用 / 解禁不重复记录状态变更。已有反馈导出在外部副作用前持久化变更意图，外部导出失败可能保留意图日志。
 
-SQLite 的 `init_db` 自动创建 `admin_user_flags` 和 `admin_change_log`。Postgres 升级时，先由 owner 使用 `DATABASE_URL` 执行 `python -m app.data_access.rls_migration up`，再启动新版应用；此命令可重复执行，会补建 `admin_user_flags`、`admin_change_log`、`admin_tokens` 和 `admin_audit` 四张表并配置权限。运行时通过 `SYSTEM_DATABASE_URL` 的独立 system 登录读取禁用标记及执行管理操作：`personal_agent_system` 可读写标记和令牌表，变更日志和访问审计仅可 SELECT / INSERT；三个自增 ID 序列授予 USAGE。`personal_agent_app` 和 PUBLIC 无权访问这四张表及其序列。`down` 撤销运行角色权限但保留表和数据。运行角色的 `init_db` 不执行 DDL；本轮未连接 Postgres 或外部服务。
+SQLite 的 `init_db` 自动创建 `admin_user_flags` 和 `admin_change_log`。Postgres 升级时，先由 owner 使用 `DATABASE_URL` 执行 `python -m app.data_access.rls_migration up`，再启动新版应用；此命令可重复执行，会补建 `admin_user_flags`、`admin_change_log`、`admin_tokens` 、`admin_audit` 和 `admin_model_config` 五张表并配置权限。运行时通过 `SYSTEM_DATABASE_URL` 的独立 system 登录读取禁用标记及执行管理操作：`personal_agent_system` 可读写标记和令牌表，变更日志和访问审计仅可 SELECT / INSERT；三个自增 ID 序列授予 USAGE。`personal_agent_app` 和 PUBLIC 无权访问这五张表及其序列。`down` 撤销运行角色权限但保留表和数据。运行角色的 `init_db` 不执行 DDL；本轮未连接 Postgres 或外部服务。
 
 本地合成数据冒烟：使用独立临时 DATA_DIR，配置临时随机管理员令牌和用户签名密钥，在未占用的本地端口启动应用。打开 `/admin`，验证登录 → 用户搜索 → 详情 → 记忆确认显示 → 禁用 → 用户 chat/profile 返回 403 → 解禁 → 审计页出现访问及两次状态变更。不要使用生产数据、端口 8788 或线上服务。
 
 本轮只运行指定目标测试；全量 CI 仍须在适合运行全套测试的环境中完成。
+
+## 邀请码访问
+
+部署时设置 `INVITE_REQUIRED=1`（Render 模板已开启）。SQLite 需要持久磁盘，PostgreSQL 部署需先执行现有 RLS 升级。首次部署可用具备 `invites:manage` 的管理员令牌登录 `/admin#invites`，生成邀请码并复制给试用者。
+
+```bash
+.venv/bin/python scripts/admin_tokens.py create invite-admin --scopes 'invites:manage'
+```
+
+每个码对应一个独立账户，用户换设备后可用同一个码登录。邀请码只在创建时展示一次，服务端仅存摘要。撤销后该码和由其登录的会话都无法继续访问。站点启用邀请模式后，原先匿名会话不具备邀请资格，旧记录仍保存在原账户。邀请码不限制模型使用量。
+
+Render 模板里的无持久磁盘配置适合临时体验。发放长期有效的邀请码前，需要确认账户、邀请码和历史记录都落在可持久化的存储中，否则重新部署后用户无法用原来的码登录。

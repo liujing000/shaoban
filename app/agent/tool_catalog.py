@@ -3,6 +3,7 @@
 Rows are explicit product contracts: description | use | do not use | seconds.
 """
 _ROWS = {
+'weather_lookup': ('查询当前天气及数据时间，城市缺失时进入澄清流程。 Look up current conditions or clarify a missing city.', '当前天气、气温、体感和风速查询均选择此工具，包括未提供城市的“今天天气怎么样”。 Select even when city is missing; the adapter asks for it.', '不用于未来预报、历史天气或即时预警，不推断用户定位。 No future/history/alerts or inferred location.', 20),
 'schedule.create': ('生成定时任务确认卡，用户确认后创建。 Propose a personal schedule for user approval.', '建立一次性提醒或自定义只读指令日程。 Use for reminders or custom read-only schedules.', '时间或内容不明确时先追问；确认卡不代表已创建。 Clarify missing time or content; a proposal is not a saved schedule.', 30),
 'schedule.list': ('查看本人定时任务及运行次数。 List the current user’s schedules and run counts.', '用户想查看有哪些定时任务时使用。 Use when the user asks about their scheduled tasks.', '不得查询他人任务或把列表当成运行结果。 Never list another user’s tasks or claim execution from a listing.', 30),
 'schedule.update': ('生成修改定时任务的确认卡。 Propose changes to an owned schedule for approval.', '用户要求修改明确任务的时间或内容时使用。 Use to propose a time or content change to a specified task.', '目标不唯一时先追问；确认前不得声称已修改。 Clarify ambiguous targets; do not claim changes before approval.', 30),

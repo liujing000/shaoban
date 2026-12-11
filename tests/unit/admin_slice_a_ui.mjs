@@ -14,6 +14,7 @@ class Node {
     this.textContent = '';
     this.value = '';
   }
+  reportValidity() { return true; }
   append(...nodes) { this.children.push(...nodes); }
   prepend(...nodes) { this.children.unshift(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
@@ -33,6 +34,7 @@ const get = id => { if (!nodes.has(id)) nodes.set(id, new Node(id)); return node
 const storage = new Map();
 const requests = [];
 let disabled = false;
+let modelVersion = 0;
 const token = randomBytes(24).toString('hex');
 const user = () => ({user_id: 'synthetic-user', display_name: '合成用户', disabled, updated_at: 'synthetic'});
 const context = vm.createContext({
@@ -45,7 +47,19 @@ const context = vm.createContext({
     assert.equal(options.credentials, 'omit');
     requests.push({url, method: options.method});
     let data;
-    if (url === '/api/admin/me') data = {principal: 'synthetic', scopes: ['users:read', 'users:write', 'audit:read']};
+    if (url === '/api/admin/me') data = {principal: 'synthetic', scopes: ['users:read', 'users:write', 'audit:read', 'routes:read', 'routes:write', 'routes:publish']};
+    else if (url === '/api/admin/model-routes' && options.method === 'GET') {
+      data = {version: modelVersion, source: modelVersion ? 'admin' : 'server', can_encrypt: true,
+        providers: [{id: 'deepseek', label: 'DeepSeek', url: 'https://api.deepseek.com/v1'}],
+        [modelVersion ? 'settings' : 'effective']: {fast: {provider: 'deepseek', model: 'synthetic-model'}}};
+    } else if (url === '/api/admin/model-routes/test' || url === '/api/admin/model-routes') {
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.fast.model, 'synthetic-model');
+      assert.equal(payload.strong, null);
+      assert.equal(payload.version, 0);
+      if (options.method === 'PUT') modelVersion++;
+      data = {ok: true};
+    }
     else if (url.startsWith('/api/admin/users?')) data = {total: 1, items: [user()]};
     else if (url.endsWith('/disable')) { disabled = true; data = user(); }
     else if (url.endsWith('/enable')) { disabled = false; data = user(); }
@@ -61,7 +75,7 @@ await get('login-form').fire('submit', {preventDefault() {}});
 assert.equal(storage.get('adminToken'), token);
 assert.equal(get('token').value, '');
 assert.equal(get('console').hidden, false);
-assert.equal(get('nav').children.filter(n => n['aria-disabled'] === 'true').length, 2);
+assert.equal(get('nav').children.filter(n => n['aria-disabled'] === 'true').length, 1);
 await vm.runInContext("location.hash = '#users'; render()", context);
 await vm.runInContext("userDetail('synthetic-user')", context);
 const all = node => [node, ...node.children.flatMap(all)];
@@ -102,3 +116,15 @@ get('logout').onclick();
 assert.equal(storage.size, 0);
 assert.equal(get('console').hidden, true);
 assert.equal(get('detail').children.length, 0);
+
+get('token').value = token;
+vm.runInContext("location.hash = '#routes'", context);
+await get('login-form').fire('submit', {preventDefault() {}});
+const modelButton = text => all(get('content')).find(node => node.tagName === 'button' && node.textContent === text);
+await modelButton('测试连接').fire('click');
+assert.equal(modelVersion, 0);
+assert(all(get('content')).some(node => node.textContent === '连接测试通过。'));
+await modelButton('验证并启用').fire('click');
+assert.equal(modelVersion, 1);
+assert.equal(get('message').textContent, '模型配置已启用。');
+assert(modelButton('恢复服务器配置'));

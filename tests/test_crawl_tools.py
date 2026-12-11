@@ -95,3 +95,47 @@ def test_python310_syntax_and_no_eager_optional_imports(monkeypatch):
     importlib.reload(importlib.import_module("app.crawl.router"))
     assert tools.CRAWL_TOOLS == {"web_fetch", "web_search", "fetch_feed", "get_hn", "search_social"}
     assert not any(name.startswith("jobs") for name in tool_selection.TOOL_ROUTES)
+
+
+def test_unavailable_retrieval_bypasses_model_summary(monkeypatch, uid):
+    from app.agent.subgraphs import chat
+    monkeypatch.setattr(chat, '_llm_risk', lambda *a: False)
+    monkeypatch.setattr(chat, 'maybe_summarize_turn', lambda *a, **kw: None)
+    monkeypatch.setattr(tool_selection, 'select_tool', lambda *a: tool_selection.Selection('web_fetch', 'chat', .98))
+    monkeypatch.setattr(crawl_tools, 'source_context', lambda *a: crawl_tools.SourceContext())
+    model = Mock(side_effect=AssertionError('No evidence: must not ask model to invent a summary'))
+    monkeypatch.setattr(crawl_tools.llm_gateway, 'chat_text', model)
+    out = chat.node_chat({'user_id': uid, 'thread_id': 'failed-web', 'message': '读这个网页'})
+    assert out['messages'][0]['content'] == crawl_tools.SOURCE_UNAVAILABLE
+    model.assert_not_called()
+
+
+@pytest.mark.parametrize('markup', ['<｜DSML｜calls><｜DSML｜invoke name="fetch_url">', '<tool_call>{"name":"fetch_url"}</tool_call>'])
+def test_protocol_output_never_reaches_transcript(monkeypatch, uid, markup):
+    from app.agent.subgraphs import chat
+    monkeypatch.setattr(chat, '_llm_risk', lambda *a: False)
+    monkeypatch.setattr(chat, 'maybe_summarize_turn', lambda *a, **kw: None)
+    monkeypatch.setattr(tool_selection, 'select_tool', lambda *a: tool_selection.Selection('web_fetch', 'chat', .98))
+    monkeypatch.setattr(crawl_tools, 'source_context', lambda *a: crawl_tools.SourceContext('source evidence', available=True))
+    monkeypatch.setattr(crawl_tools.llm_gateway, 'chat_text', lambda *a, **kw: markup)
+    out = chat.node_chat({'user_id': uid, 'thread_id': 'protocol-web', 'message': '读这个网页'})
+    assert out['messages'][0]['content'] == crawl_tools.PROTOCOL_FAILURE
+    assert 'DSML' not in str(out)
+
+
+@pytest.mark.parametrize('status,items,available', [('error', [], False), ('not_configured', [], False), ('ok', [], False), ('ok', [{'url':'https://source.example','snippet':'Evidence'}], True)])
+def test_source_context_reports_real_evidence(monkeypatch, uid, status, items, available):
+    monkeypatch.setattr(crawl_tools.llm_gateway, 'has_llm', lambda *a: True)
+    monkeypatch.setattr(crawl_tools.llm_gateway, 'chat_json', lambda *a, **kw: {'calls':[{'tool':'web_fetch','args':{'url':'https://source.example'}}]})
+    monkeypatch.setattr(tools.crawl_router, 'route', lambda *a, **kw: {'status':status,'items':items})
+    context = crawl_tools.source_context('read', {'user_id':uid})
+    assert context.available is available
+
+
+@pytest.mark.parametrize('text', ['DSML 是一种工具调用表示格式。', '介绍一下 dsml', '普通网页总结'])
+def test_ordinary_protocol_names_are_allowed(text):
+    assert not crawl_tools.contains_tool_protocol(text)
+
+
+def test_spaced_deepseek_protocol_is_blocked():
+    assert crawl_tools.contains_tool_protocol('< | | DSML | | calls>')

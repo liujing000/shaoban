@@ -153,6 +153,7 @@ function latest(type, predicate = () => true) {
 }
 
 function revealEntry(id, { user = false } = {}) {
+  if (user && typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
   const node = nodes.get(id);
   if (!node || !node.isConnected) return;
   reveal(node, { user, focus: node.querySelector(".cc-actions button, .card-actions a, .card-actions button") });
@@ -196,6 +197,7 @@ async function withTyping(task, { hint = "", slowHint = "" } = {}) {
 }
 
 function showError(err, ctx, retry) {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
   const f = friendlyError(err, ctx);
   errorMessage({ text: f.text, onRetry: f.retry && retry ? retry : null, debug: debugText(err) });
 }
@@ -272,8 +274,19 @@ function errorReply(data, messages) {
 }
 
 function handleChat(res, owner, revision) {
+  if (revision === displayRevision && typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
   const data = res.data || {};
   const status = res.status || "";
+  if (data.execution && revision === displayRevision) {
+    const outcome = data.execution;
+    systemLine(`${outcome.label} · ${outcome.summary || outcome.next_action}`);
+  }
+  if (status === "worklog" && revision === displayRevision) {
+    const reply = replyText(data.messages);
+    if (reply) say(reply);
+    if (data.work_report && !data.work_report.empty) presentWorkReport(data.work_report);
+    return;
+  }
   if (revision !== displayRevision) {
     toast("档案刚更新过，这条回复已失效，请重新发送。");
     return;
@@ -329,6 +342,18 @@ function presentDraft(res) {
   }
   if (data.continue_card) emitContinue(data.continue_card, threadId);
   return null;
+}
+
+/** Reports reuse exactly the same edit/confirm/reject/copy card as other drafts. */
+export function presentWorkReport(report) {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
+  if (report.empty) { say(report.message); return; }
+  if (report.awaiting_confirm) {
+    presentDraft({ thread_id: report.thread_id, awaiting_confirm: true, data: { draft: report.draft } });
+  } else {
+    emitConfirm({ threadId: report.thread_id, draft: report.draft,
+      decision: { confirmed: report.confirmed, at: new Date().toISOString(), channel: "web" } });
+  }
 }
 
 function emitConfirm({ threadId, draft, version = 1, basisDecisionAt = null, decision = null }) {
@@ -466,6 +491,7 @@ export function noteProfileEdited(summary) {
 /* ---------------- Confirm card hooks ---------------- */
 
 function onRedraft(entry, res) {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
   const d = entry.data;
   const reply = replyText((res.data || {}).messages);
   say(reply || "好，这版不用。我重写了一版，你再看看：");
@@ -480,6 +506,7 @@ function onRedraft(entry, res) {
 }
 
 function onDecided(entry, res) {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
   const d = entry.data;
   const confirmed = !!(d.decision && d.decision.confirmed);
   const data = (res && res.data) || {};
@@ -558,6 +585,8 @@ export async function askMemory({ echo = true } = {}) {
     return false;
   }
   if (owner !== currentUserId()) return false;
+
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-chat"));
   const data = res.data || {};
   const entry = emit("memory", {
     threadId: "",

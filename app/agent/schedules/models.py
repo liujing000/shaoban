@@ -1,8 +1,9 @@
 """Private schedule state and durable execution/confirmation ledgers."""
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Index, Boolean, DateTime, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
+from app.data_access.morning import MORNING_SCHEDULE_PREDICATE
 
 
 def now():
@@ -18,6 +19,9 @@ class UserActivity(Base):
 
 class Schedule(Base):
     __tablename__ = "user_schedules"
+    __table_args__ = (Index('uq_morning_schedule_owner', 'user_id', unique=True,
+        sqlite_where=MORNING_SCHEDULE_PREDICATE,
+        postgresql_where=MORNING_SCHEDULE_PREDICATE),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[str] = mapped_column(String(128), index=True)
     name: Mapped[str] = mapped_column(String(256))

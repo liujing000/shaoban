@@ -4,6 +4,7 @@ import threading
 import uuid
 from datetime import datetime
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from app import db
 from app.data_access import NotFound
 from app.data_access.session import SessionLocal
@@ -11,7 +12,7 @@ from .models import Schedule, ScheduleRun, ScheduleProposal, now
 from .triggers import next_run, utc
 
 LOCK = threading.RLock()
-KINDS = {"one_shot_reminder": "一次性提醒", "custom_nl": "自定义指令"}
+KINDS = {"one_shot_reminder": "一次性提醒", "custom_nl": "自定义指令", "daily_report": "工作日报", "morning_brief": "晨间简报"}
 FIELDS = {"name", "job_kind", "trigger", "tz", "prompt_text", "delivery", "channel_preference", "max_runs", "enabled"}
 
 
@@ -87,6 +88,8 @@ def validate(uid, patch, existing=None, at=None):
         data['delivery'] = 'both'
     elif not isinstance(data['delivery'], str) or data['delivery'] not in ('in_app', 'both', 'channel', 'email'):
         data['delivery'] = ','.join(c for c in ('in_app', 'channel', 'email') if c in destinations)
+    if data['job_kind']=='morning_brief' and destinations!={'in_app'}:
+        raise ValueError('晨间简报仅支持站内保存')
     if not isinstance(data['prompt_text'], str) or len(data['prompt_text']) > 4000:
         raise ValueError("提醒内容须不超过 4000 个字")
     if data['job_kind'] == 'custom_nl' and not data['prompt_text'].strip():
@@ -151,7 +154,12 @@ def _apply(session, uid, operation, payload, created_by='user'):
             if row.status != 'completed' or data['enabled']:
                 row.status = 'active' if data['enabled'] else ('paused_idle' if row.status == 'paused_idle' else 'paused')
         row.updated_at = now()
-    session.flush()
+    is_morning = row.job_kind=='morning_brief'
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        if is_morning:raise ValueError('已经有晨间简报任务，请在定时面板修改现有任务') from exc
+        raise
     return serialize(row)
 
 
@@ -170,7 +178,11 @@ def propose(uid, operation, payload):
         else:
             existing = serialize(owned(session, uid, payload['id']))
             preview = validate(uid, payload.get('patch', {}), existing) if operation == 'update' else existing
-        preview = {**preview, 'kind_label': KINDS[preview['job_kind']]}
+        from app.agent.proactive.config import get_config
+        config = get_config()
+        execution_enabled = config.allows(preview['job_kind'])
+        preview = {**preview, 'kind_label': KINDS[preview['job_kind']],
+                   'execution_note': '本地服务需持续运行，到点后可在运行历史核对结果。' if execution_enabled else '当前调度器未允许这类任务自动执行；确认只会保存任务，到点不会自动提醒。'}
         row = ScheduleProposal(id=uuid.uuid4().hex, user_id=uid, operation=operation,
                                payload_json=json.dumps(payload, ensure_ascii=False),
                                preview_json=json.dumps(preview, ensure_ascii=False, default=lambda d: utc(d).isoformat()))

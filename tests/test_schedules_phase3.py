@@ -124,6 +124,46 @@ def test_custom_chat_confirmation_and_prompt_edit(uid, monkeypatch):
         service.mutate(uid, 'update', {'id': row['id'], 'patch': {'prompt_text': ' '}})
 
 
+@pytest.mark.parametrize('name_patch', [{}, {'name': None}, {'name': ''}, {'name': '   '}])
+def test_chat_create_derives_missing_name_and_still_requires_confirmation(uid, monkeypatch, name_patch):
+    from app.agent.schedules.chat import respond
+    schedule = {'job_kind': 'one_shot_reminder', 'prompt_text': '提醒我提交日报',
+                'trigger': {'type': 'once', 'run_at': '2030-10-19T15:00:00+08:00'},
+                'tz': 'Asia/Shanghai', **name_patch}
+    monkeypatch.setattr(llm_gateway, 'chat_json', lambda *a, **kw: {'args': {'schedule': schedule}})
+    result = respond(uid, 'schedule.create', '明天下午三点提醒我提交日报')
+    assert 'schedule_proposal' in result, result
+    proposal = result['schedule_proposal']
+    assert proposal['preview']['name'] == '提醒我提交日报'
+    assert proposal['preview']['prompt_text'] == '提醒我提交日报'
+    assert proposal['preview']['trigger'] == schedule['trigger']
+    assert service.list_schedules(uid) == []
+    row = service.decide(uid, proposal['id'], True)['schedule']
+    assert row['name'] == '提醒我提交日报'
+
+
+def test_chat_generated_name_is_bounded_without_truncating_task_content(uid, monkeypatch):
+    from app.agent.schedules.chat import respond
+    content = '请整理最近的项目进展。' * 40
+    schedule = payload(prompt_text=content)
+    schedule.pop('name')
+    monkeypatch.setattr(llm_gateway, 'chat_json', lambda *a, **kw: {'args': {'schedule': schedule}})
+    result = respond(uid, 'schedule.create', '每小时整理一次项目进展')
+    assert 'schedule_proposal' in result, result
+    preview = result['schedule_proposal']['preview']
+    assert 1 <= len(preview['name']) <= 256
+    assert preview['prompt_text'] == content
+    assert service.list_schedules(uid) == []
+
+
+def test_chat_create_keeps_explicit_name(uid, monkeypatch):
+    from app.agent.schedules.chat import respond
+    monkeypatch.setattr(llm_gateway, 'chat_json', lambda *a, **kw: {'args': {
+        'schedule': payload(name='我的项目简报', prompt_text='汇总项目进展')}})
+    result = respond(uid, 'schedule.create', '创建名为我的项目简报的任务')
+    assert result['schedule_proposal']['preview']['name'] == '我的项目简报'
+
+
 def test_idle_boundary_pauses_all_enabled_once_and_resume_clears_badge(uid, monkeypatch):
     first = create(uid)
     future = create(uid, trigger={'type': 'interval', 'every_seconds': 30 * 86400})

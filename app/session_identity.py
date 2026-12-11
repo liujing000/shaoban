@@ -36,6 +36,7 @@ EXEMPT_EXACT = {
     "/api/health",
     "/api/capabilities",
     "/api/session",
+    "/api/invite/login",
     "/api/channels",
     "/api/channels/auto-bind",
     "/api/channels/bind",
@@ -123,9 +124,12 @@ class SessionIdentityMiddleware:
 
         from fastapi import HTTPException
         from starlette.concurrency import run_in_threadpool
+        from app.admin import invites
         from app.admin.users import check_enabled
 
         try:
+            if invites.required() and not await run_in_threadpool(invites.permits, uid):
+                return await _err(401, "invite_required", "请使用有效邀请码登录")(scope, receive, send)
             await run_in_threadpool(check_enabled, uid)
         except HTTPException as exc:
             return await JSONResponse({"detail": exc.detail}, status_code=exc.status_code)(scope, receive, send)

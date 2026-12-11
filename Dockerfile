@@ -14,7 +14,7 @@ RUN apt-get update \
     && mkdir -p /app/data
 
 COPY requirements.txt requirements.lock ./
-RUN pip install --upgrade pip && pip install -r requirements.txt -c requirements.lock
+RUN pip install --upgrade pip && pip install -r requirements.txt -c requirements.lock trafilatura==1.12.2
 
 COPY VERSION ./
 COPY app ./app

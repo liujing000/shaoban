@@ -64,7 +64,12 @@ class ModelSpec:
     # Legacy specs resolve their key through app.llm.resolve_tier(tier).
     legacy_tier: str = ""
 
+    credential: str = field(default="", repr=False, compare=False)
+    admin_managed: bool = False
+
     def api_key(self) -> str:
+        if self.credential:
+            return self.credential
         if self.legacy_tier:
             from app.llm import ModelTier, resolve_tier
 
@@ -408,17 +413,23 @@ def _fingerprint() -> tuple:
     return env, mtime
 
 
-def get_config() -> GatewayConfig:
+def get_base_config() -> GatewayConfig:
     """Cached config; rebuilt automatically when relevant env / file changes."""
     global _cache
     fp = _fingerprint()
     with _cache_lock:
         if _cache is not None and _cache[0] == fp:
-            return _cache[1]
-    cfg = build_config()
-    with _cache_lock:
-        _cache = (fp, cfg)
+            cfg = _cache[1]
+        else:
+            cfg = build_config()
+            _cache = (fp, cfg)
     return cfg
+
+
+def get_config() -> GatewayConfig:
+    from app.admin.model_routes import apply_override
+
+    return apply_override(get_base_config())
 
 
 def reset_config_cache() -> None:

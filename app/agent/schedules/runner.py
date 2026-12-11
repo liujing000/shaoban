@@ -4,6 +4,7 @@ import logging
 import time
 import uuid
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app import db
@@ -18,6 +19,12 @@ from .triggers import next_run, utc
 
 def _produce(schedule, cfg):
     kind = schedule['job_kind']
+    if kind == 'morning_brief':
+        from app.morning.service import produce
+        return produce(schedule)
+    if kind == 'daily_report':
+        from app.worklog.service import produce
+        return produce(schedule)
     if kind == 'custom_nl':
         from .custom import produce
         return produce(schedule)
@@ -47,9 +54,18 @@ def run_schedule(uid, sid, *, manual=False, at=None, cfg=None):
                 session.commit()  # Durable claim precedes any effects.
             except IntegrityError:
                 session.rollback()
+                # Never replay a claimed morning's effects after a crash. Advance
+                # a stranded prior-day claim so future mornings are not blocked.
+                current=owned(session,uid,sid)
+                if current.job_kind=='morning_brief' and current.next_run_at and utc(current.next_run_at).astimezone(ZoneInfo('Asia/Shanghai')).date()<instant.astimezone(ZoneInfo('Asia/Shanghai')).date():
+                    current.next_run_at=next_run(json.loads(current.trigger_json),current.tz,instant)
+                    current.last_status='skipped'
+                    current.last_error='此前晨报结果待核实，已跳过旧日期，不重复生成'
+                    session.commit()
                 return {'ok': True, 'skipped': True, 'reason': 'already_claimed'}
             session.refresh(run)
             run_id, schedule = run.id, serialize(row)
+            schedule['_manual'] = manual
         item, detail, ok = None, {}, False
         try:
             content = _produce(schedule, cfg)
@@ -58,7 +74,7 @@ def run_schedule(uid, sid, *, manual=False, at=None, cfg=None):
             if content and content.get('skipped'):
                 detail['skipped'] = content['skipped']
             elif content:
-                payload = {'schedule_id': sid, 'suggest_only': True}
+                payload = {'schedule_id': sid, 'suggest_only': True, **content.get('payload', {})}
                 item = store.create_item(uid, schedule['job_kind'], title=content['title'], body=content['body'],
                                          payload=payload, period_key=f'schedule:{sid}:{pkey}')
                 detail['item_id'] = item['id']
@@ -118,7 +134,8 @@ def run_due(cfg, *, started=None, at=None):
     pause_idle(instant)
     with SessionLocal() as session:
         due = [(r.user_id, r.id) for r in session.scalars(select(Schedule).where(
-            Schedule.enabled.is_(True), Schedule.status == 'active', Schedule.next_run_at <= instant
+            Schedule.enabled.is_(True), Schedule.status == 'active', Schedule.next_run_at <= instant,
+            Schedule.job_kind.in_([k for k in ('daily_report','morning_brief') if cfg.allows(k)]) if cfg.worklog_only else True,
         ).order_by(Schedule.next_run_at, Schedule.id).limit(cfg.max_users_per_tick))]
     out = []
     for uid, sid in due:

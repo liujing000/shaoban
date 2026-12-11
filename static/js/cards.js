@@ -41,6 +41,14 @@ export function proactiveCard(entry, ctx) {
     .filter(Boolean);
   if (lines.length) root.append(h("ul", { class: "card-list" }, lines.map((s) => h("li", { text: s }))));
   if (item.created_at) root.append(h("p", { class: "card-foot", text: `提醒时间：${dayTime(item.created_at)}` }));
+  if (item.payload && item.payload.morning_brief_id) root.append(h("button", {
+    type:"button",class:"btn btn-primary btn-sm",text:"查看晨间简报",
+    onClick:()=>window.dispatchEvent(new CustomEvent("morning-brief",{detail:item.payload.morning_brief_id})),
+  }));
+  if (item.payload && item.payload.work_report_id) root.append(h("button", {
+    type: "button", class: "btn btn-primary btn-sm", text: "查看并确认日报",
+    onClick: () => window.dispatchEvent(new CustomEvent("worklog-report", { detail: item.payload.work_report_id })),
+  }));
   if (entry.data.dismissed) {
     root.append(h("p", { class: "card-foot", text: "已标记为知道了。" }));
   } else {

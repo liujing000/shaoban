@@ -40,7 +40,14 @@ class Decision(BaseModel):
 
 @router.post('/proposals/{proposal_id}/decide')
 def decide(proposal_id: str, body: Decision):
-    return call(service.decide, proposal_id, body.confirmed)
+    result = call(service.decide, proposal_id, body.confirmed)
+    from app.agent.execution import receipt
+    from app.data_access.execution_receipts import add
+    outcome = receipt('succeeded' if body.confirmed else 'cancelled', '定时任务已保存。' if body.confirmed else '已取消本次定时任务变更。')
+    result['execution'] = outcome
+    try: add(current_user(), '', 'schedules', outcome)
+    except Exception: pass
+    return result
 
 
 @router.get('/{schedule_id}')

@@ -1,4 +1,9 @@
+import { initWorkspace, showChat, refreshDashboard, clearDashboard } from "./workspace.js?v=__APP_VERSION__";
+import { initMorning } from "./morning.js?v=__APP_VERSION__";
+import { initTodos } from "./todos.js?v=__APP_VERSION__";
+import { initCapabilities } from "./capabilities.js?v=__APP_VERSION__";
 import { initSchedules } from "./schedules.js?v=__APP_VERSION__";
+import { initWorklog } from "./worklog.js?v=__APP_VERSION__";
 import { $, h, DEBUG, VERSION, toast } from "./core.js?v=__APP_VERSION__";
 import { api } from "./api.js?v=__APP_VERSION__";
 import { currentUserId, ensureSession } from "./identity.js?v=__APP_VERSION__";
@@ -61,6 +66,8 @@ function onUserChange() {
   const uid = currentUserId();
   if (uid === lastUserId) return;
   lastUserId = uid;
+  showChat();
+  clearDashboard();
   store.reload();
   resetThread();
   resetDrawer();
@@ -79,11 +86,16 @@ function onClearLocal() {
 
 async function boot() {
   if (DEBUG) document.body.classList.add("is-debug");
+  initWorkspace();
   initThread();
   initSchedules();
+  initWorklog();
+  initTodos();
+  initMorning();
+  initCapabilities();
   initComposer({ onSubmit: sendComposer });
   initDrawer({ onUserChange, onProfileEdited: noteProfileEdited, onClearLocal });
-  $("btnMemory").addEventListener("click", () => askMemory());
+  $("btnMemory").addEventListener("click", () => { showChat(); askMemory(); });
 
   try {
     await ensureSession();
@@ -95,6 +107,7 @@ async function boot() {
   loadProfile();
   await Promise.race([healthReady, new Promise((resolve) => window.setTimeout(resolve, 1500))]);
   startConversation();
+  refreshDashboard();
   if (window.matchMedia("(pointer: fine)").matches) focusComposer();
 }
 

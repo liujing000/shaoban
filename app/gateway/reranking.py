@@ -9,7 +9,7 @@ import uuid
 
 from app.feature_flags import memory_vector_enabled
 from app.gateway import providers, usage
-from app.gateway.config import get_config
+from app.gateway.config import get_base_config as get_config
 
 
 def rerank(query: str, documents: list[str], *, timeout: float = 2.0) -> list[int]:

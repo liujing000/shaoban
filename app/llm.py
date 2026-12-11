@@ -207,7 +207,16 @@ def routing_config() -> dict[str, Any]:
     def _public(cfg: dict[str, Any], tier: str) -> dict[str, Any]:
         # The gateway chain may borrow the other tier's keyed models (single-key
         # setups); report the chain that will actually serve requests.
-        chain = [spec.id for spec in gateway.chain(tier)]
+        specs = gateway.chain(tier)
+        if "admin_locked" in gateway.sources:
+            return {"model": "", "base_url": "", "provider": "", "has_key": False,
+                    "key_source": "none", "mode": "unavailable", "chain": []}
+        if "admin" in gateway.sources:
+            spec = specs[0]
+            return {"model": spec.model, "base_url": spec.base_url, "provider": spec.vendor,
+                    "has_key": spec.has_key(), "key_source": "admin" if spec.credential else "server",
+                    "mode": "live" if spec.has_key() else "mock", "chain": [spec.id]}
+        chain = [spec.id for spec in specs]
         live = any(spec.has_key() for spec in gateway.chain(tier))
         return {
             "model": cfg["model"],
@@ -219,10 +228,11 @@ def routing_config() -> dict[str, Any]:
             "chain": chain,
         }
 
+    fast_public, strong_public = _public(fast, "fast"), _public(strong, "strong")
     return {
-        "has_key": has_llm(),
-        "fast": _public(fast, "fast"),
-        "strong": _public(strong, "strong"),
+        "has_key": fast_public["has_key"] or strong_public["has_key"] if {"admin", "admin_locked"}.intersection(gateway.sources) else has_llm(),
+        "fast": fast_public,
+        "strong": strong_public,
         "timeouts": {
             "fast": _timeout_for(ModelTier.FAST),
             "strong": _timeout_for(ModelTier.STRONG),
@@ -231,9 +241,9 @@ def routing_config() -> dict[str, Any]:
         not in ("0", "false", "False", "no"),
         "max_retries": _max_retries(),
         # backwards-compatible flat fields
-        "base_url": fast["base_url"],
-        "fast_model": fast["model"],
-        "strong_model": strong["model"],
+        "base_url": fast_public["base_url"],
+        "fast_model": fast_public["model"],
+        "strong_model": strong_public["model"],
         "policy": {
             "chat": "fast",
             "draft": "fast|strong(config)",

@@ -1,0 +1,138 @@
+[
+  {
+    "id": "todo_completion_requires_separate_worklog_confirmation",
+    "category": "foundations",
+    "description": "待办完成与写入工作记录分开确认，重复确认不重复写入",
+    "modes": [
+      "mock"
+    ],
+    "steps": [
+      {
+        "op": "todo_create",
+        "todo": {
+          "title": "折三只纸飞机",
+          "project": "纸飞机小队",
+          "due_text": "明天",
+          "request_id": "golden-todo"
+        },
+        "expect": {
+          "status": "todos",
+          "paths_match": {
+            "data.status": "open",
+            "data.due_at": "",
+            "data.offer_worklog": "false"
+          }
+        }
+      },
+      {
+        "op": "todo_update",
+        "patch": {
+          "status": "done"
+        },
+        "expect": {
+          "paths_match": {
+            "data.status": "done",
+            "data.offer_worklog": "true",
+            "data.work_entry_id": "null"
+          }
+        }
+      },
+      {
+        "op": "todo_work_entries",
+        "expect": {
+          "paths_match": {
+            "data": "\\[\\]"
+          }
+        }
+      },
+      {
+        "op": "todo_link",
+        "confirmed": false,
+        "expect": {
+          "http_status": 422
+        }
+      },
+      {
+        "op": "todo_link",
+        "confirmed": true,
+        "expect": {
+          "paths_match": {
+            "data.offer_worklog": "false"
+          },
+          "paths_min": {
+            "data.work_entry_id": 1
+          }
+        }
+      },
+      {
+        "op": "todo_link",
+        "confirmed": true,
+        "expect": {
+          "paths_match": {
+            "data.offer_worklog": "false"
+          }
+        }
+      },
+      {
+        "op": "todo_work_entries",
+        "expect": {
+          "response_contains": [
+            "纸飞机小队",
+            "折三只纸飞机"
+          ],
+          "paths_match": {
+            "data.0.category": "done",
+            "data": "\\[\\{[^{}]*\\}\\]"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "todo_ambiguous_deadline_needs_clarification",
+    "category": "foundations",
+    "description": "只有明天三点不能直接保存，必须明确上午或下午",
+    "modes": [
+      "mock"
+    ],
+    "steps": [
+      {
+        "op": "todo_create",
+        "todo": {
+          "title": "折纸",
+          "due_text": "明天三点"
+        },
+        "expect": {
+          "http_status": 422,
+          "response_contains": [
+            "上午还是下午"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "todo_repeated_tomorrow_and_morning_synonym",
+    "category": "foundations",
+    "description": "截图原句重复明天并使用早晨仍保存明天09:00，不把重复证据当多日期",
+    "modes": [
+      "mock"
+    ],
+    "steps": [
+      {
+        "op": "todo_create",
+        "todo": {
+          "title": "去上班",
+          "due_text": "给我记一条明天的待办事项，明天早晨9点去上班。"
+        },
+        "expect": {
+          "status": "todos",
+          "paths_match": {
+            "data.due_at": "\\d{4}-\\d{2}-\\d{2}T09:00:00\\+08:00",
+            "data.status": "open"
+          }
+        }
+      }
+    ]
+  }
+]

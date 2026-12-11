@@ -9,6 +9,8 @@ import os
 import re
 import socket
 import ssl
+
+import httpx
 from dataclasses import dataclass
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit, unquote, unquote_to_bytes
 
@@ -17,6 +19,8 @@ from .errors import CrawlError, NotConfigured, PolicyDenied
 # Operators may append a contact URL, e.g. "PersonalAgentCrawler/1.0 (+https://example.com/bot)".
 USER_AGENT = (os.getenv("CRAWL_USER_AGENT") or "").strip() or "PersonalAgentCrawler/1.0"
 MAX_BYTES = 2 * 1024 * 1024
+DNS_CLIENT_FACTORY = httpx.Client
+DNS_MAX_BYTES = 64 * 1024
 SECRET_ENV = ("CRAWL_PROXY_URL", "JINA_API_KEY", "X_BEARER_TOKEN")
 
 
@@ -62,8 +66,57 @@ def public_url(url):
         raise CrawlError("SSRF: non-public URL rejected") from None
 
 
+def _https_dns(host):
+    """Operator-selected resolver; only the hostname leaves this boundary."""
+    ips = []
+    try:
+        host = host.encode("idna").decode("ascii")
+        with DNS_CLIENT_FACTORY(timeout=5, trust_env=False, follow_redirects=False,
+                                headers={"Accept": "application/dns-json"}) as client:
+            for kind in ("A", "AAAA"):
+                with client.stream("GET", "https://1.1.1.1/dns-query",
+                                   params={"name": host, "type": kind}) as response:
+                    if response.status_code != 200:
+                        raise CrawlError("Public HTTPS DNS unavailable")
+                    chunks, size = [], 0
+                    for chunk in response.iter_bytes():
+                        size += len(chunk)
+                        if size > DNS_MAX_BYTES:
+                            raise CrawlError("Public HTTPS DNS response exceeds limit")
+                        chunks.append(chunk)
+                    payload = json.loads(b"".join(chunks))
+                if not isinstance(payload, dict) or payload.get("Status") != 0:
+                    raise CrawlError("Public HTTPS DNS resolution failed")
+                answers = payload.get("Answer", [])
+                if not isinstance(answers, list) or len(answers) > 64:
+                    raise CrawlError("Invalid public HTTPS DNS answer")
+                for answer in answers:
+                    if not isinstance(answer, dict):
+                        raise CrawlError("Invalid public HTTPS DNS answer")
+                    if answer.get("type") in (1, 28):
+                        ip = ipaddress.ip_address(answer.get("data", ""))
+                        if (ip.version == 4) != (answer["type"] == 1):
+                            raise CrawlError("Invalid public HTTPS DNS address family")
+                        if not ip.is_global or ip.is_multicast:
+                            raise CrawlError("SSRF: non-public DNS address rejected")
+                        ips.append(ip)
+        if not ips:
+            raise CrawlError("Public HTTPS DNS returned no addresses")
+        return str(sorted(ips, key=lambda ip: ip.version)[0])
+    except (httpx.HTTPError, ValueError, TypeError, UnicodeError):
+        raise CrawlError("Public HTTPS DNS resolution failed") from None
+
+
 def resolve_public(url):
     p = public_url(url)
+    mode = os.getenv("CRAWL_DNS_MODE", "system").strip() or "system"
+    if mode not in {"system", "public_https"}:
+        raise NotConfigured("CRAWL_DNS_MODE must be system or public_https")
+    if mode == "public_https":
+        try:
+            return str(ipaddress.ip_address(p.hostname))
+        except ValueError:
+            return _https_dns(p.hostname)
     try:
         addresses = socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == "https" else 80),
                                        type=socket.SOCK_STREAM)

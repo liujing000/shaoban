@@ -79,6 +79,9 @@ async function rawRequest(path, { method = "GET", json, timeout = LIGHT_TIMEOUT 
     Object.defineProperty(data, "traceId", { value: traceId, enumerable: false });
   }
   learnTz(data);
+  if (method !== "GET" && /^\/api\/(todos|morning\/settings|chat)(?:\/|$)/.test(path) && typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("workspace-data", {detail:{weather:path.includes("morning/settings")}}));
+  }
   return data;
 }
 
@@ -164,6 +167,20 @@ async function turnRequest(path, json) {
 }
 
 export const api = {
+  morningWeather: () => request("/api/morning/weather", {timeout:60000}),
+  morningSettings: () => request("/api/morning/settings"),
+  saveMorningSettings: data => request("/api/morning/settings", {method:"PUT",json:data,timeout:60000}),
+  morningHistory: () => request("/api/morning/briefs"),
+  morningBrief: id => request(`/api/morning/briefs/${enc(id)}`),
+  generateMorning: () => request("/api/morning/generate", {method:"POST",json:{},timeout:60000}),
+  proposeMorningSchedule: () => request("/api/morning/schedule", {method:"POST",json:{}}),
+  todos: (view="open", project="") => request(`/api/todos?view=${enc(view)}&project=${enc(project)}`),
+  createTodo: data => request("/api/todos", { method: "POST", json: data }),
+  editTodo: (id, data) => request(`/api/todos/${enc(id)}`, { method: "PATCH", json: data }),
+  linkTodoWorklog: (id, version) => request(`/api/todos/${enc(id)}/worklog`, { method: "POST", json: { version, confirmed: true } }),
+  todoHistory: id => request(`/api/todos/${enc(id)}/history`),
+  capabilities: () => request("/api/capabilities"),
+  executionStatus: () => request("/api/execution-status"),
   schedules: () => request("/api/schedules"),
   schedule: (id) => request(`/api/schedules/${enc(id)}`),
   scheduleRuns: (id) => request(`/api/schedules/${enc(id)}/runs?limit=30`),
@@ -182,6 +199,18 @@ export const api = {
   capabilities() {
     return request("/api/capabilities");
   },
+  workEntries(day = "", project = "") {
+    return request(`/api/worklog/entries?day=${enc(day)}&project=${enc(project)}`);
+  },
+  saveWorkEntry(entry, id = null) {
+    return request(`/api/worklog/entries${id ? `/${enc(id)}` : ""}`, { method: id ? "PATCH" : "POST", json: entry });
+  },
+  workReports(day = "") { return request(`/api/worklog/reports?day=${enc(day)}`); },
+  workReport(id) { return request(`/api/worklog/reports/${enc(id)}`); },
+  createWorkReport(day, project = "") {
+    return request("/api/worklog/reports", { method: "POST", json: { day, project }, timeout: HEAVY_TIMEOUT });
+  },
+  proposeWorkSchedule() { return request("/api/worklog/schedule", { method: "POST" }); },
   async chat(message, { replyTo, threadId } = {}) {
     const owner = currentUserId();
     const res = await turnRequest("/api/chat", {

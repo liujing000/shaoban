@@ -23,6 +23,7 @@ def _enable_sqlite_foreign_keys(connection, connection_record):
 
 # Private business stores. Audit/public tables retain their own policy.
 _PRIVATE_TABLES = {
+    "work_entries", "work_reports", "todos", "todo_events", "execution_receipts", "morning_settings", "morning_briefs",
     "user_profiles", "episodic_events", "confirm_decisions",
     "confirm_tokens", "channel_conversations",
     "channel_bindings", "channel_link_tokens", "user_secrets",

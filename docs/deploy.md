@@ -1,60 +1,27 @@
-# 部署到 Render（GitHub 一键）
+# 部署少伴
 
-本服务是 **FastAPI**，不能用 GitHub Pages。推荐用 Render 免费 Web Service，从本仓库一键拉起。
+少伴是 FastAPI 应用，Render 从 GitHub 读取 Dockerfile 构建。仓库根目录的 Blueprint 创建一个 Web Service，使用 HTTPS、受邀请码保护的首页和挂载到 `/app/data` 的 1 GB 持久磁盘。持久磁盘用于保存用户记录、模型设置和邀请码。使用 Render Dashboard 的 **New → Blueprint**，选择自己的私有部署仓库。套餐及计费以提交前的 Render 面板为准。
 
-## 一键部署
+## 云端环境变量
 
-打开（需已登录 Render，并授权 GitHub 仓库）：
+| 变量 | 配置 |
+|---|---|
+| `AUTH_SECRET`、`HARNESS_ID_HMAC_KEY` | Blueprint 自动生成，后续部署时保留 |
+| `INVITE_REQUIRED` | Blueprint 固定为 `1` |
+| `DEEPSEEK_API_KEY` | 在 Render 的受保护变量表单填写模型密钥 |
+| `SECRETS_FERNET_KEY` | 生成单独的线上 Fernet 密钥并保留。执行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `HARNESS_ADMIN_TOKENS` | 填写 `owner:<至少 32 个随机字符>:invites:manage|routes:read|routes:write|routes:publish`，后台只粘贴中间的令牌 |
 
-**https://render.com/deploy?repo=https://github.com/hubooooooo/Personal-Agent**（fork 后把仓库地址换成你自己的）
+Render 使用一套线上数据库。若要迁移本地聊天、待办或邀请码，需要另行迁移数据库及对应加密配置。Git 仓库和 Docker 镜像排除本地 `.env`、数据库和令牌文件。
 
-会读取根目录 `render.yaml` Blueprint，创建 Docker Web Service（free）。
+## 上线验收
 
-也可在 Render Dashboard → **New** → **Blueprint** → 选本仓库。
+1. 从部署日志确认容器启动，访问 `/health` 验证服务和模型状态。
+2. 匿名访问首页应跳转到 `/invite`。访问 `/admin#invites` 生成独立试用码。
+3. 用独立浏览器会话测试无效码、有效码及一次真实对话。需要时到 `/admin#routes` 验证或修改模型。
+4. 在试用者加入前重启一次服务，确认同一个邀请码还能登录同一个账户。
+5. 在后台撤销测试码，检查之前登录的会话失去访问权限。
 
-## 必须配置的密钥（Environment）
+## 发布门禁
 
-在 Render 服务的 **Environment** 里填写（`sync: false` 的项不会从 Blueprint 自动带值）：
-
-| 变量 | 说明 |
-|------|------|
-| `AUTH_SECRET` | **必填**，Blueprint 自动生成（`generateValue`）。缺失时所有 `/api` 返回 503 |
-| `HARNESS_ID_HMAC_KEY` | Blueprint 自动生成。轨迹里的用户假名密钥，保持不变才能前后对得上 |
-| `SECRETS_FERNET_KEY` | 安全输入区加密密钥（Fernet）。生成：`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
-| `HARNESS_ADMIN_TOKENS` | 可选。管理接口令牌（`name:token[:scope]`，≥16 位），不填则管理接口关闭 |
-| `KIMI_API_KEY` | **建议必填**。Moonshot/Kimi Key，用于真机对话 |
-| `LLM_FAST_API_KEY` / `LLM_STRONG_API_KEY` | 可选；空则回退用 `KIMI_API_KEY` / `MOONSHOT_API_KEY` |
-| `FEISHU_APP_ID` / `FEISHU_APP_SECRET` | 可选。飞书通道；公网部署建议先关长连接（Blueprint 默认 `FEISHU_WS_ENABLED=0`） |
-| `OPENCLAW_*` | 可选。微信 OpenClaw 桥 |
-
-Blueprint 已预置：FAST/STRONG 都走 Kimi（`kimi-k2.6` / `kimi-k3`）、`CORS_ALLOW_ORIGINS=*`、`DATA_DIR=/app/data`。
-
-不填任何 LLM Key 也能启动，但聊天走 **mock**（草稿为离线占位稿），仅便于冒烟。
-
-## 部署完成后
-
-1. Render 给一个 `https://xxx.onrender.com` 地址  
-2. 浏览器打开根路径 `/` → 对话页；`/health` → 健康检查  
-3. Mac 直接用该 HTTPS 地址即可聊（同域 API，无需额外 CORS）
-
-免费实例**冷启动**可能要等几十秒。
-
-> ⚠️ **免费套餐只适合演示**：磁盘非持久，每次重新部署或重启，`DATA_DIR` 里的全部数据（用户档案、对话、记忆、定时任务）都会清空。要给真实用户用，需升级到付费套餐并加 Disk 挂到 `/app/data`（`render.yaml` 里有注释示例）。
-
-## 本地 Docker 自检（可选）
-
-```bash
-docker build -t personal-agent .
-docker run --rm -p 8787:8787 -e KIMI_API_KEY=你的key personal-agent
-# 打开 http://127.0.0.1:8787/
-```
-
-## GitHub Actions（必需）
-
-部署必须通过门禁工作流 `.github/workflows/deploy-render.yml`，并在仓库 Secrets 中配置 `RENDER_API_KEY`（以及可选 `RENDER_SERVICE_ID`）。
-
-## 相关文件
-
-- `Dockerfile` — 生产镜像  
-- `render.yaml` — Render Blueprint  
-- `.dockerignore` — 排除 `.venv` / `data` / `.env`  
+GitHub Actions 的 **Harness Golden** 对每次推送运行测试及金标门禁。首次使用 Blueprint 创建服务前，先确认对应提交的检查通过。后续部署可以在 Render 手动按通过检查的提交发布，或配置仓库 Secrets `RENDER_API_KEY` 与 `RENDER_SERVICE_ID`，手动运行 **Deploy Render** 工作流。服务关闭了自动部署。

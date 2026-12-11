@@ -17,6 +17,12 @@ Robots requests count toward request quotas; disallowed paths never get fetched.
 List exact reviewed, non-login RSSHub routes in the YAML file (`rsshub_routes`).
 An empty list denies every RSSHub route. Configuration names:
 
+- `CRAWL_DNS_MODE`: `system` by default. Set `public_https` for application-only
+  DNS over HTTPS via the fixed `https://1.1.1.1/dns-query` endpoint. This sends
+  only requested hostnames to Cloudflare, never paths, queries or chat content.
+  TLS, response limits and all-address public-IP checks apply; no fallback to
+  system DNS in this mode. Connections remain pinned and redirects/robots remain
+  guarded. This does not modify system DNS or proxies.
 - `CRAWL_USER_AGENT`: optional User-Agent override (default `PersonalAgentCrawler/1.0`);
   append a contact URL for your deployment.
 - `RSSHUB_BASE_URL`, `SEARXNG_URL`: public HTTP(S) service endpoints. Private
@@ -42,7 +48,9 @@ are process-wide. Multi-host deployments need a shared quota/rate service.
 
 Core import does not import any heavy parser. Missing extras return
 `not_configured`; web/search kinds try their ordered fallbacks. Install optional
-parsers/browser from `requirements-crawl.txt`; Crawl4AI additionally needs its
+parsers/browser from `requirements-crawl.txt`; for basic HTML reading only, use
+`uv pip install --python .venv/bin/python trafilatura==1.12.2 -c requirements.lock`.
+Crawl4AI additionally needs its
 Playwright Chromium installation. No browsers or dependencies are installed by
 application import or tool execution.
 
@@ -60,3 +68,7 @@ is interpreted as an instruction.
 Tests use synthetic payloads, mocked optional packages, a fake clock, and blocked
 socket connections. Live API/browser compatibility, upstream availability and
 the combined optional dependency install are not asserted by these tests.
+
+Chat reports unavailable evidence without asking the model to invent a summary.
+Native-call markup (including DeepSeek DSML) is never executed or shown as a
+successful result; a malformed response asks the user to retry.

@@ -244,6 +244,8 @@ def has_llm(tier: Optional[ModelTier] = None, task: str = "") -> bool:
     tiers = [tier.value] if tier is not None else ["fast", "strong"]
     if any(s.has_key() for t in tiers for s in cfg.chain(t)):
         return True
+    if {"admin", "admin_locked"}.intersection(cfg.sources):
+        return False
     return _legacy_has_llm(tier)
 
 

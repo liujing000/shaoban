@@ -186,12 +186,14 @@ class Runner:
 
     @staticmethod
     def _reply(body: dict[str, Any]) -> str:
-        msgs = ((body or {}).get("data") or {}).get("messages") or []
+        data = (body or {}).get("data")
+        msgs = data.get("messages", []) if isinstance(data,dict) else []
         return "\n".join(str(m.get("content") or "") for m in msgs if isinstance(m, dict))
 
     @staticmethod
     def _draft_text(body: dict[str, Any]) -> str:
-        d = ((body or {}).get("data") or {}).get("draft") or {}
+        data = (body or {}).get("data")
+        d = (data.get("draft") or {}) if isinstance(data,dict) else {}
         return f"{d.get('title') or ''}\n{d.get('body') or ''}"
 
     @staticmethod
@@ -277,6 +279,26 @@ class Runner:
                     "edits": step.get("edits"),
                 },
             )
+        if op == 'morning_generate':
+            from unittest.mock import patch
+            with patch('app.morning.service.lookup_weather',return_value={'status':'unavailable'}):
+                return self.client.post('/api/morning/generate',headers=self._user_headers(uid),json={})
+        if op.startswith('todo_'):
+            headers = self._user_headers(uid)
+            if op == 'todo_create':
+                response = self.client.post('/api/todos', headers=headers, json=step['todo'])
+            elif op == 'todo_update':
+                response = self.client.patch(f"/api/todos/{st['todo_id']}", headers=headers, json={'version':st['todo_version'], **step['patch']})
+            elif op == 'todo_link':
+                response = self.client.post(f"/api/todos/{st['todo_id']}/worklog", headers=headers, json={'version':st['todo_version'],'confirmed':step['confirmed']})
+            elif op == 'todo_work_entries':
+                return self.client.get('/api/worklog/entries',headers=headers)
+            else:
+                raise ValueError(f'unknown op {op}')
+            if response.status_code == 200:
+                row=response.json()['data']
+                st['todo_id'],st['todo_version']=row['id'],row['version']
+            return response
         if op == "get_profile":
             return self.client.get(f"/api/profile/{uid}", headers=self._user_headers(uid))
         if op == "admin_traces":

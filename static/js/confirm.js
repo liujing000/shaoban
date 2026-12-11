@@ -367,6 +367,7 @@ export function confirmCard(entry, ctx) {
       if (!ctx.decisionIsCurrent(request)) return;
       render();
       showError(friendlyError(err, "confirm").text, debugText(err));
+      ctx.revealEntry?.(entry.id);
       return;
     }
     setBusy(false);

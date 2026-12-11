@@ -97,6 +97,7 @@ function renderBlockedCard(kind) {
 
 function block(kind) {
   state = kind;
+  if (typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("workspace-session-blocked"));
   renderBlockedCard(kind);
   return new SessionBlocked(kind);
 }

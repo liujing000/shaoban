@@ -45,7 +45,7 @@ _MIN_TOKEN_LEN = 16
 ALL_SCOPES = (
     "traces:read", "audit:read", "feedback:write", "users:read", "users:write",
     "prompts:read", "prompts:write", "prompts:publish",
-    "routes:read", "routes:write", "routes:publish",
+    "routes:read", "routes:write", "routes:publish", "invites:manage",
 )
 
 
