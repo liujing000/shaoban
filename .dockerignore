@@ -23,3 +23,5 @@ docs/feishu_create*.json
 README.md
 docs/
 scripts/__pycache__/
+
+deploy/tencent/shaoban.env

@@ -1,0 +1,44 @@
+name: shaoban
+
+services:
+  app:
+    build:
+      context: ../..
+    restart: unless-stopped
+    env_file: ./shaoban.env
+    environment:
+      DATA_DIR: /app/data
+      INVITE_REQUIRED: "1"
+      FEISHU_ENABLED: "0"
+      OPENCLAW_WECHAT_ENABLED: "0"
+      PUBLIC_BASE_URL: "https://${SHAOBAN_DOMAIN:?Set SHAOBAN_DOMAIN to your public DNS hostname}"
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - app_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8787/health', timeout=4).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${SHAOBAN_BIND:-0.0.0.0}:${SHAOBAN_HTTP_PORT:-80}:80"
+      - "${SHAOBAN_BIND:-0.0.0.0}:${SHAOBAN_HTTPS_PORT:-443}:443"
+    environment:
+      SHAOBAN_DOMAIN: "${SHAOBAN_DOMAIN:?Set SHAOBAN_DOMAIN to your public DNS hostname}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy_data:/data
+      - proxy_config:/config
+
+volumes:
+  app_data:
+  proxy_data:
+  proxy_config:
