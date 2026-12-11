@@ -92,10 +92,16 @@ def row_for(table, uid, number):
             value = datetime(2026, 1, 1, tzinfo=timezone.utc)
         elif isinstance(column.type, LargeBinary):
             value = bytes(4096)
+        elif isinstance(column.type, String) and column.type.length == 10 and column.name in {"day", "due_date", "work_date"}:
+            value = datetime(2026, 1, number // 100, tzinfo=timezone.utc).date().isoformat()
+        elif column.name == "country_code":
+            value = "CN"
         elif column.name.endswith("_json"):
             value = "{}"
         else:
             value = f"{uid}-{column.name}"
+            if isinstance(column.type, String) and column.type.length:
+                value = value[:column.type.length]
         row[column.name] = value
     return row
 
