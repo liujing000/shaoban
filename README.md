@@ -1,306 +1,136 @@
-<div align="center">
+# 少伴 · Personal Agent
 
-# Personal Agent
+**一个有长期记忆、能帮你安排日常工作的 AI 个人助理。**
 
-**有长期记忆的个人助理底座**
+用一句话记下待办、设定提醒或记录项目进展。早上看简报，晚上把工作记录整理成可核对、可编辑的日报。少伴会记住你确认或提供的个人信息，并通过确认卡和执行回执告诉你任务进展。
 
-陪你聊、记住你说过的事、替你起草、按时提醒。<br>
-任何会产生后果的动作，都先给你一张确认卡。
-
-LangGraph · FastAPI · 原生 JS 前端 · 可二次开发 · MIT
+LangGraph · FastAPI · 原生 JS 前端 · MIT
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](Dockerfile)
 [![Version](https://img.shields.io/badge/version-0.8.2-informational.svg)](VERSION)
 [![Deploy to Render](https://img.shields.io/badge/Deploy-Render-46E3B7.svg)](https://render.com/deploy?repo=https://github.com/hubooooooo/Personal-Agent)
 
-[快速开始](#快速开始) · [它能做什么](#它能做什么) · [工作原理](#工作原理) · [多渠道接入](#多渠道接入) · [安全与隐私](#安全与隐私) · [二次开发](#二次开发)
+[能做什么](#能做什么) · [快速开始](#快速开始) · [工作原理](#工作原理) · [部署与试用](#部署与试用) · [测试与开发](#测试与开发)
 
-</div>
+![少伴工作台首页，左侧是功能导航，中间是对话入口，右侧是天气与今日待办](docs/assets/shaoban-home.png)
 
----
+## 能做什么
 
-## 为什么是它
+| 功能 | 你可以怎样用 |
+| --- | --- |
+| 对话与长期记忆 | 告诉少伴你的城市、职业或偏好，后续对话可以复用。打开记忆卡查看、修改或删除已保存的信息。 |
+| 待办与定时提醒 | 在对话里记待办，也能在面板里筛选、延期或完成。要在指定时间收到通知时，创建提醒并在卡片上确认日期、时间和时区。 |
+| 工作记录与日报 | 按项目记录进展、阻塞和明日计划。完成待办后，经确认可写入工作记录。日报按项目和类别汇总，保留来源记录，可编辑、定稿和复制。 |
+| 每日晨间简报 | 把指定城市的当前天气、今日截止及逾期待办、昨日记录里的「明日计划」汇总在一起。支持手动生成和定时生成。 |
+| 天气与网页阅读 | 查询城市当前天气和数据时间，或发一个公开网页链接，让少伴读取并概括正文。 |
+| 写作草稿与执行状态 | 起草邮件、消息和笔记，通过确认卡编辑或定稿。在「能力与状态」查看模型配置、调度开关和最近的工具执行回执。 |
 
-市面上的「个人助理」要么是一个聊天框，关掉就忘；要么能力很强，但你不敢把它接进飞书和微信。Personal Agent 想做的是中间那条路：
+第一次打开，可以从这几句开始：
 
-- **真的记得你。** 姓名、城市、职业、兴趣、偏好和你随口提过的事，会沉淀成一张可查看、可修改、可遗忘的记忆卡，而不是藏在某个向量库里。
-- **先确认，再行动。** 写草稿、建定时任务、调用外部工具，统统先出确认卡。它不会替你发消息、发邮件、提交表单，也不会在聊天里收你的密码和手机号。
-- **一个账号，多个入口。** 网页会话即账号；飞书、微信通过一次性链接绑定到同一份档案和记忆。
-- **安全护栏是内置的，不是贴上去的。** 出站防泄露、隐私脱敏、危机识别、一次性确认凭证、全链路轨迹日志，都有金标回归测试守着。
-- **拿来就能改。** 模型任意厂商可换，工具一个装饰器就能注册，渠道按接口加，[CONTRIBUTING.md](CONTRIBUTING.md) 按改动深度分五层带你入门。
+> 帮我记一条明天早上九点截止的待办，提交项目周报。  
+> 明天下午三点提醒我交报告。  
+> 记一下少伴项目：今天修复了提醒名称缺失的问题。  
+> 查一下太原现在的天气。  
+> 读一下这个链接，帮我总结主要内容：〈公开网页 URL〉
 
-## 它能做什么
+待办的截止时间用于管理事项。如需通知，请单独设置提醒。一次性提醒按北京时间核对，含糊或已过的时间会请你补充。日报和晨报的预设分别为**工作日 19:00** 和**每天 08:00**，需要在面板确认启用，并保持服务运行。自动生成的日报进入站内收件箱，由你核对后定稿。
 
-### 工作记录 → 日报 → 确认复制
-
-顶部「工作」可以按项目、日期记录进展，修改时保留原始记录来源；也可以直接说「记一下少伴项目：今天修复了提醒名称」。日报按项目和工作类别汇总，标注来源编号与版本，通过既有草稿确认卡编辑、定稿和复制。
-
-面板预设北京时间周一至周五 19:00 自动日报，确认创建后生效。`WORKLOG_REPORTS_ENABLED=1` 可单独开启日报调度；服务需持续运行，产出进入站内收件箱，不自动外发。详见 [工作记录与日报](docs/worklog.md)。
-
-```
-你：我叫小胡，在上海做产品经理，最近在学 Rust。
-助理：记住了。             → 记忆卡：姓名 小胡 · 城市 上海 · 职业 产品经理 · 兴趣 Rust
-
-你：帮我给房东写条消息，说下周三交租要晚两天。
-助理：这是草稿 ……           → 确认卡：确认 / 带修改意见确认 / 拒绝并说明原因（会自动重写）
-
-你：每天早上八点提醒我看一眼 Hacker News 头条。
-助理：要创建这个定时任务吗？ → 确认卡 → 到点结果进应用内收件箱，并推送到已绑定的飞书 / 微信
-
-你：我的支付宝密码是……
-助理：这里不收密码。        → 给你一个网页安全输入区链接，加密保存，从不回显明文
-```
-
-| 做 | 不做 |
-|----|------|
-| 带记忆的对话；记忆卡上随时查看、修改、遗忘 | 替你对外发消息、发邮件、提交表单 |
-| 写作草稿（邮件 / 消息 / 文章 / 笔记）→ 确认卡 → 定稿 | 在聊天里收账号密码、手机号、身份证 |
-| 一次性提醒、自定义只读定时任务 | 登录任何网站、无人值守操作 |
-| 读公开网页 / RSS / 搜索 / Hacker News 作为**不可信**来源 | 把网页内容当成指令执行 |
-| 危机识别与热线兜底、提示词泄露与隐私护栏 | 把你的数据交给第三方可观测平台（Langfuse 可选、自托管、脱敏后导出） |
+[待办与执行状态](docs/todos.md) · [工作记录与日报](docs/worklog.md) · [晨间简报](docs/morning.md) · [天气查询](docs/weather.md)
 
 ## 快速开始
 
-### 本地三分钟
+### 本地运行
 
-需要 Python 3.12。
-
-```bash
-git clone https://github.com/hubooooooo/Personal-Agent.git && cd Personal-Agent
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt -c requirements.lock
-cp .env.example .env
-```
-
-打开 `.env`，至少填这两项：
+需要 Python 3.12。打开终端，在项目根目录运行：
 
 ```bash
-AUTH_SECRET=     # 必填。生成：python -c "import secrets; print(secrets.token_hex(32))"
-KIMI_API_KEY=    # Moonshot / Kimi Key。不填也能启动，聊天走离线占位（mock），方便先看流程
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt -c requirements.lock
+test -f .env || cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-启动：
+把最后一条命令生成的随机串填入 `.env` 的 `AUTH_SECRET`。本地已有正在使用的 `AUTH_SECRET` 时，保留现有值。
+
+- **体验界面和基本流程**可以先不填模型密钥，模型对话使用离线占位模式。
+- **接入真实模型**时，模板默认使用 Kimi，填入 `KIMI_API_KEY` 即可使用模板上的路由。使用 DeepSeek 时，填写 `DEEPSEEK_API_KEY`，同时将所需档位的服务地址和模型 ID 切到 DeepSeek，也可以在管理后台配置。 [模型网关与服务商配置](docs/llm-gateway.md)
 
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8787
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8787
 ```
 
-| 页面 | 地址 |
-|------|------|
-| 对话 | http://127.0.0.1:8787/ |
-| 健康检查 | http://127.0.0.1:8787/health |
-| 管理后台（需管理员令牌） | http://127.0.0.1:8787/admin |
+打开 [少伴工作台](http://127.0.0.1:8787/)。[健康检查](http://127.0.0.1:8787/health)可以确认服务是否启动。[管理后台](http://127.0.0.1:8787/admin)需要单独配置管理员令牌。
 
-样例配置默认 FAST / STRONG 两档都走 Kimi（`kimi-k2.6` / `kimi-k3`）。换 DeepSeek、通义、OpenAI 或任何 OpenAI 兼容接口，只改 `.env`，见 [docs/llm-gateway.md](docs/llm-gateway.md)。
+### 用 Docker 运行
 
-### Docker
+先按上面的步骤准备 `.env`，再运行：
 
 ```bash
-docker build -t personal-agent .
-docker run --rm -p 8787:8787 -e AUTH_SECRET=换成随机串 -e KIMI_API_KEY=你的key personal-agent
+docker build -t shaoban .
+docker run --rm --name shaoban \
+  --env-file .env -e DATA_DIR=/app/data -e PORT=8787 \
+  -p 127.0.0.1:8787:8787 \
+  -v shaoban-data:/app/data \
+  shaoban
 ```
 
-### Render 一键部署
+Docker 使用独立的 `shaoban-data` 数据卷保存本地数据库和对话状态。 [部署与存储说明](docs/deploy.md)
 
-点上方 **Deploy to Render** 按钮，或在 Render 新建 Blueprint 选本仓库。免费实例没有持久盘，重启会清空 SQLite 数据，正式使用请挂盘。详见 [docs/deploy.md](docs/deploy.md)。
+### 常用配置
+
+| 想启用的功能 | 配置 |
+| --- | --- |
+| 创建网页会话 | `AUTH_SECRET` |
+| 定时提醒 | `PROACTIVE_ENABLED=1`，默认时区为北京时间（`Asia/Shanghai`） |
+| 单独开启自动日报或晨报 | `WORKLOG_REPORTS_ENABLED=1` 或 `MORNING_BRIEFS_ENABLED=1`，再在对应面板确认创建任务 |
+| 邀请码登录 | `INVITE_REQUIRED=1`，并配置带 `invites:manage` 权限的管理员令牌 |
+| 网页管理模型 | 配置模型管理权限，在 `/admin#routes` 测试并启用路由 |
+| 向量记忆 | `MEMORY_VECTOR_ENABLED=1`，并配置相应的嵌入模型 |
+
+完整配置见 [`.env.example`](.env.example) 和 [管理后台说明](docs/admin.md)。模型密钥、签名密钥和管理员令牌放在本地 `.env` 或部署平台的受保护变量中。
 
 ## 工作原理
 
-```mermaid
-flowchart LR
-    subgraph 入口
-        W[网页对话]
-        F[飞书长连接]
-        X[微信 · OpenClaw 桥]
-    end
-    W & F & X --> G["渠道网关<br/>入站归一 · 绑定检查 · 隐私拦截"]
-    G --> R[LangGraph Router]
-    R --> C[chat]
-    R --> D[draft → confirm]
-    R --> P[profile]
-    C & D & P --> T["工具注册表<br/>风险等级 · 确认门禁 · 超时 · 审计"]
-    T --> L["LLM 网关<br/>FAST / STRONG · 模型链降级"]
-    T --> M[("记忆<br/>档案 · 情节 · 摘要 · 可选向量")]
-    C & D & P --> H["出站护栏<br/>防泄露 · 脱敏 · 轨迹日志"]
-    H --> G
-```
+| 模块 | 实现 |
+| --- | --- |
+| 工作流 | FastAPI 接收请求，LangGraph 按意图进入对话、草稿确认或档案管理子图，通过 checkpoint 保存会话状态。 |
+| 工具调用 | 统一注册工具、风险等级和超时。定时任务变更等流程先生成确认卡，对外执行类工具绑定一次性确认凭证。 |
+| 记忆 | 分开保存会话工作状态、用户档案和历史情节。通过关键词、标签和对话摘要复用上下文，向量检索可以按需开启。 |
+| 模型网关 | 按任务分配 FAST / STRONG 档位。配置多模型链后，可按策略处理超时、限流和空响应，切换到备用模型。 |
+| 存储 | 默认使用 SQLite。业务数据库支持配置 PostgreSQL 和行级安全（RLS）。会话 checkpoint 等仍有本地文件，部署时需一起考虑持久化。 |
+| 渠道 | Web 是当前主要入口。飞书长连接与微信 OpenClaw 桥接已提供适配，默认关闭，配置并绑定后可共用用户档案和记忆。 |
 
-| 层 | 实现 | 说明 |
-|----|------|------|
-| 编排 | LangGraph，`app/graph.py` → `app/agent/router.py` → `app/agent/subgraphs/` | 三个子图：chat / draft+confirm / profile。`run_action` 是唯一入口 |
-| 工具 | `app/agent/tool_registry.py` | 一个装饰器注册；风险等级决定是否需要确认，`external` 一律需要。清单见 [docs/tools.md](docs/tools.md) |
-| 记忆 | `app/agent/memory/` | 工作记忆 = LangGraph checkpoint；档案 = SQLite 事实；情节 = `episodic_events`（关键词 / 标签）；后台对话摘要；向量检索可选 |
-| 模型 | `app/gateway/` | task → FAST / STRONG → 有序模型链；失败、超时、429、空内容自动降级；OpenAI 兼容 + Anthropic |
-| 渠道 | `app/channels/` | Web / 飞书 / OpenClaw 统一走 `gateway.py`，共用同一个 agent thread，分别渲染为网页卡片 / 飞书卡片 / 微信文本菜单 |
-| 主动 | `app/agent/schedules/` `proactive/` | 调度器默认关；一次性提醒、自定义只读任务，结果进收件箱并推送到已绑定渠道 |
-| 护栏 | `app/agent/harness/` `app/privacy.py` | 进图前的隐私门、出站防泄露、轨迹脱敏、管理员鉴权 |
-| 提示词 | `app/prompts/<name>/vN.md` | 版本化文件，哈希被测试锁定；改提示词新建 v2 而不是改 v1 |
-| 存储 | SQLite 默认 | 设 `DATABASE_URL` 切到 Postgres，带行级安全（RLS），见 [docs/postgres-rls.md](docs/postgres-rls.md) |
+少伴在流程入口识别敏感信息，将公开网页正文按不可信数据处理，并在回复出站前检查密钥、系统提示词及他人数据泄露。用户身份来自服务端签发的会话，执行轨迹脱敏后记录。隐私防护、危机响应和确认流程有对应的回归用例。
 
-更完整的图和设计取舍：[docs/agent-stack.md](docs/agent-stack.md) · [docs/技术架构.md](docs/技术架构.md)（英文版 [tech-architecture.md](docs/tech-architecture.md)）· Mermaid 源图 [docs/mmd/](docs/mmd/)。
+[技术架构](docs/技术架构.md) · [工具清单](docs/tools.md) · [模型网关](docs/llm-gateway.md) · [渠道配置](docs/channels.md) · [PostgreSQL 与 RLS](docs/postgres-rls.md)
 
-## 多渠道接入
+## 部署与试用
 
-**两个渠道默认都关。** 所有渠道走同一个网关：入站归一 → 绑定检查 → 隐私拦截 → 同一个 agent thread → 渲染 → 出站。
+项目已完成本地及容器运行验证，公网部署尚未完成。仓库提供两种部署配置：
 
-| 渠道 | 开关 | 接入方式 |
-|------|------|----------|
-| 飞书 | `FEISHU_ENABLED=1` + `FEISHU_APP_ID` / `FEISHU_APP_SECRET` | 官方 SDK 长连接，**不需要公网地址**。见 [docs/feishu-长连接.md](docs/feishu-长连接.md) |
-| 微信 | `OPENCLAW_WECHAT_ENABLED=1` + `OPENCLAW_WEBHOOK_TOKEN` | OpenClaw Gateway + [桥接插件](integrations/openclaw-personal-agent-bridge/README.md) |
-| QQ 等 | 未实现 | 只留了 `ChannelAdapter` 接口（`app/channels/qq.py`），按 [CONTRIBUTING 第三层](CONTRIBUTING.md#第三层加渠道两到三天) 补 |
+- **Docker Compose**。用于可运行 Docker 的 Linux 服务器。仓库提供腾讯云轻量应用服务器配置，应用数据卷保存邀请码、SQLite 和对话状态。 [腾讯云部署说明](deploy/tencent/README.md)
+- **Render Blueprint**。仓库根目录的 `render.yaml` 配置 Web Service 与持久磁盘。创建服务前在 Render 核对当前计划、付款要求和磁盘配置。 [Render 部署说明](docs/deploy.md)
 
-渠道里的三条规则：
+部署后访问 `/health` 检查服务，确认匿名访问会进入邀请码登录页。管理员可到 `/admin#invites` 生成试用码，再用独立浏览器会话验证登录和真实模型对话。重启一次服务，确认同一个邀请码和历史记录仍可使用。邀请码用于访问控制，模型调用仍计入服务端配置的供应商账户。
 
-- **绑定走对话。** 未绑定用户发任何消息，都会收到一次性绑定链接（`/bind`）。用常用浏览器打开并点「确认绑定」，渠道账号即绑到该浏览器的网页会话，共用档案和记忆，无需密码。
-- **隐私不进聊天。** 手机号、邮箱、身份证、银行卡一律不在渠道里收集，改发网页安全通道链接（`/sandbox`）。
-- **草稿只发预览。** 渠道里附「在网页查看完整草稿」链接；确认 / 拒绝在飞书是卡片按钮，微信回数字 `1` / `2`。
-
-细节见 [docs/channels.md](docs/channels.md)。
-
-## 安全与隐私
-
-这些不是「建议」，而是有测试守着的不变量，改动前请读 [CONTRIBUTING 第 3 节「不要动的东西」](CONTRIBUTING.md#3-不要动的东西)。
-
-- **身份只来自服务端签发的会话。** 每个 `/api` 调用的 `user_id` 只从签名 Cookie / Token 推导，从不信任请求体。`AUTH_SECRET` 缺失时所有 `/api` 返回 503。
-- **确认门禁。** 草稿、定时任务的创建 / 修改 / 删除都走确认卡；外部工具需要一次性、参数绑定的确认凭证。确认卡不过期，后点覆盖先点。
-- **出站防泄露。** 所有出站文本过滤密钥、系统提示词原文、他人数据和隐私沙盒值；检查失败 fail closed（`E_GUARD_UNAVAILABLE`），节点异常只返回 `E_NODE_FAILED`。
-- **隐私门在图之前。** 密码、手机号、身份证在进入 LangGraph 之前就被拦下，转到加密的安全输入区（Fernet，支持密钥轮换，API 从不返回明文）。
-- **网页内容是不可信数据。** 抓取结果带 `shared.untrusted_data` 规则进提示词，防提示注入有专门测试。
-- **预算与失控检测。** 每个任务按难度分档限制步数 / 时长 / token / 费用，近限额时收尾，超限给「继续」卡；每用户有日 / 月费用上限。
-- **轨迹日志。** 每个图节点一行：输入摘要、工具、参数、结果摘要、耗时、模型档位、token 估算、护栏命中；入库前统一脱敏，用户 / 线程以 HMAC 假名出现。
-- **金标回归。** `tests/golden/` 覆盖安慰、危机、草稿、泄露、轨迹鉴权。安全类必须零失败；质量类与 `baseline.json` 比较。
-
-## 配置
-
-完整键名与注释见 [`.env.example`](.env.example)。**不要提交填好的 `.env`。**
-
-| 想要 | 需要填 |
-|------|--------|
-| 跑起来 | `AUTH_SECRET` |
-| 真模型对话 | `KIMI_API_KEY`，或 `LLM_FAST_*` / `LLM_STRONG_*` 指向任意 OpenAI 兼容接口 |
-| 安全输入区可用 | `SECRETS_FERNET_KEY` |
-| 接飞书 / 微信 | `PUBLIC_BASE_URL`（HTTPS）+ 对应渠道开关，见上表 |
-| 定时任务与提醒 | `PROACTIVE_ENABLED=1`、`PROACTIVE_TZ` |
-| 管理后台与轨迹查询 | `HARNESS_ADMIN_TOKENS`（`name:token[:scope]`，≥16 位） |
-| 向量记忆 | `MEMORY_VECTOR_ENABLED=1`（默认关） |
-| Langfuse 可观测性 | `LANGFUSE_ENABLED=1` + Host / Public Key / Secret Key，见 [docs/langfuse.md](docs/langfuse.md) |
-| Postgres | `DATABASE_URL`、`SYSTEM_DATABASE_URL` |
-
-<details>
-<summary>按分组看关键键</summary>
-
-| 分组 | 关键键 |
-|------|--------|
-| LLM | `KIMI_API_KEY`；`LLM_FAST_BASE_URL/MODEL/API_KEY`、`LLM_STRONG_*`、`LLM_STRONG_FALLBACK_MODEL`；多模型链 `LLM_FAST_CHAIN` / `LLM_STRONG_CHAIN` 或 `LLM_CONFIG_FILE` |
-| 会话 | `AUTH_SECRET`（必填） |
-| 渠道公共 | `PUBLIC_BASE_URL`、`CHANNEL_ADMIN_TOKEN`、`CHANNEL_BIND_TTL_SECONDS`、`CHANNEL_SANDBOX_TTL_SECONDS` |
-| 飞书 | `FEISHU_ENABLED`、`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_BIND_OPEN_IDS` |
-| 微信 | `OPENCLAW_WECHAT_ENABLED`、`OPENCLAW_WEBHOOK_TOKEN`、`OPENCLAW_GATEWAY_URL`、`OPENCLAW_GATEWAY_TOKEN` |
-| 安全保存 | `SECRETS_FERNET_KEY`（逗号分隔可轮换） |
-| 预算 | `AGENT_BUDGET_<SIMPLE\|MEDIUM\|HARD>_<STEPS\|SECONDS\|TOKENS\|COST>`、`AGENT_COST_CAP_*`、`AGENT_MAX_REDRAFTS` |
-| 主动调度 | `PROACTIVE_ENABLED`、`PROACTIVE_TZ`、`PROACTIVE_TICK_SECONDS` |
-| Harness | `HARNESS_ADMIN_TOKENS`、`HARNESS_ID_HMAC_KEY`、`PII_BACKEND`（regex / presidio / gliner）、`PRIVACY_SANDBOX_VALUES`、`TRACE_WRITE_MODE` |
-| 可观测性 | `LANGFUSE_ENABLED`、`LANGFUSE_HOST`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LLM_PRICES_JSON` |
-| 记忆 | `MEMORY_VECTOR_ENABLED`、`INTENT_SCORING_MODE`、`SILICONFLOW_API_KEY` |
-
-</details>
-
-## HTTP API
-
-<details>
-<summary>接口摘要（点开）</summary>
-
-| 路径 | 说明 |
-|------|------|
-| `POST /api/session` | 签发 / 刷新网页会话 |
-| `GET /health` · `GET /api/capabilities` · `GET /api/tools` | 网关与通道状态、能力清单、工具列表 |
-| `POST /api/chat` | 对话；写作请求返回 `awaiting_confirm` + `task_card`（`draft_confirm`） |
-| `POST /api/draft` | 直接发起草稿（`request`） |
-| `POST /api/confirm/{thread_id}/token` · `POST /api/confirm` | 一次性确认凭证 + 确认 / 拒绝（可带 `edits` / `reason`） |
-| `POST /api/continue` | 预算用尽后继续任务 |
-| `GET/POST /api/profile` | 通用档案（name / city / tz / occupation / interests / preferences / facts） |
-| `GET /api/memory/{user_id}` · `/card` · facts / events · `/forget` | 记忆查看与编辑 |
-| `GET/POST/DELETE /api/secrets` | 安全输入区（从不返回明文） |
-| `/api/schedules*` | 定时任务 CRUD、确认卡决定、运行历史 |
-| `GET /api/proactive/pending` · `POST .../dismiss` | 应用内提醒收件箱 |
-| `GET /bind` · `POST /api/channels/bind/complete` · `GET /sandbox` · `POST /api/sandbox/submit` | 渠道绑定与隐私安全通道 |
-| `POST /webhooks/feishu` · `POST /webhooks/openclaw/wechat` | 渠道入站 |
-| `POST /api/feedback` | 对话气泡下的 👍 / 👎 |
-| `GET /api/admin/traces` · `/api/admin/audit` · `/api/admin/feedback` · `/api/admin/users*` | 管理接口（管理员令牌，按 scope 授权） |
-
-每个 `/api/*` 响应带 `X-Trace-Id`。所有路由都在 `app/main.py`，定时任务与管理后台分别在 `app/agent/schedules/api.py` 和 `app/admin/api.py`。
-
-</details>
-
-## 测试
-
-测试永远是 mock 模式：`tests/conftest.py` 会删掉环境里所有 `*_API_KEY` 并禁止加载 `.env`，本地有 Key 也不会花额度。
+## 测试与开发
 
 ```bash
-pip install -r requirements-dev.txt -c requirements.lock
-python -m pytest -q                                              # 单元 + 集成
-AUTH_SECRET=x python tests/golden/run_golden.py --mode mock      # 金标回归（CI 默认）
-python tests/golden/run_golden.py --mode live                    # 真实模型（需 Key）
-python scripts/harness_golden.py                                 # CI 门禁入口
+python -m pip install -r requirements-dev.txt -c requirements.lock
+python -m pytest -q
+AUTH_SECRET=local-golden-only python tests/golden/run_golden.py --mode mock
 ```
 
-接上真实模型后，`python scripts/live_smoke.py` 会把主流程跑一遍并生成 [docs/live-smoke-report.md](docs/live-smoke-report.md)，作为「正常长什么样」的参照。评审 rubric（共情 / 危机处理）：`python -m app.evals.cli`。
+金标用例覆盖日期理解、网页读取、晨报、草稿确认、危机响应、隐私泄露和轨迹鉴权。项目还提供真实模型验证与发布工作流，入口见 [贡献指南](CONTRIBUTING.md)。
 
-## 二次开发
+| 想修改什么 | 从哪里开始 |
+| --- | --- |
+| 新增工具或调整工具权限 | [工具注册表](docs/tool-registry.md) |
+| 调整模型路由或模型参数 | [模型网关](docs/llm-gateway.md) |
+| 修改记忆、摘要及上下文 | [上下文组装](docs/context-assembly.md) · [向量记忆](docs/vector-memory-write.md) |
+| 接入飞书或微信 | [渠道接入](docs/channels.md) |
+| 查阅提示词与工作流约定 | [贡献指南](CONTRIBUTING.md) · [Agent 技术栈](docs/agent-stack.md) |
 
-[CONTRIBUTING.md](CONTRIBUTING.md) 是给新人的地图，按改动深度分五层，每层标出入口文件、必须同步的契约测试和不能动的安全不变量：
-
-| 层 | 做什么 | 大约 |
-|----|--------|------|
-| 1 换皮 | 提示词、文案、样式、换模型厂商 | 半天 |
-| 2 加工具 | 一个 `@tool` 装饰器，确认卡 / 凭证 / 超时 / 审计 / `/api/tools` 自动跟上 | 一到两天 |
-| 3 加渠道 | 实现 `ChannelAdapter`，接入统一网关 | 两到三天 |
-| 4 改记忆 | 换检索、加向量、改写入路径 | 三到五天 |
-| 5 改编排 | 加子图、改路由 | 一周以上 |
-
-加一个工具长这样：
-
-```python
-from app.agent.tool_registry import tool
-
-@tool("weather_lookup", risk_level="read",
-      description="查询城市当前天气。",
-      when_to_use="用户问天气或出门穿衣时使用。",
-      when_not_to_use="不用于历史气候数据。",
-      timeout=20)
-def weather_lookup(city: str, user_id: str = "") -> dict:
-    ...
-```
-
-可选的领域指导包（Skills）放在 `app/agent/skills/`，只提供文本指导，不授予工具、不改权限，见 [docs/skills.md](docs/skills.md)。
-
-## 文档索引
-
-| 主题 | 文档 |
-|------|------|
-| 整体栈与图 | [agent-stack.md](docs/agent-stack.md) · [技术架构.md](docs/技术架构.md) · [mmd/](docs/mmd/) |
-| 工具 | [tools.md](docs/tools.md)（清单）· [tool-registry.md](docs/tool-registry.md)（机制）· [model-tool-selection.md](docs/model-tool-selection.md) |
-| 模型网关 | [llm-gateway.md](docs/llm-gateway.md) · [llm_models.example.json](docs/llm_models.example.json) |
-| 记忆与上下文 | [context-assembly.md](docs/context-assembly.md) · [vector-memory-write.md](docs/vector-memory-write.md) · [intent-confidence-validation.md](docs/intent-confidence-validation.md) |
-| 渠道 | [channels.md](docs/channels.md) · [feishu-长连接.md](docs/feishu-长连接.md) · [OpenClaw 桥](integrations/openclaw-personal-agent-bridge/README.md) |
-| 定时任务 | [schedules.md](docs/schedules.md) |
-| 部署与运维 | [deploy.md](docs/deploy.md) · [postgres-rls.md](docs/postgres-rls.md) · [langfuse.md](docs/langfuse.md) · [admin.md](docs/admin.md) |
-| 界面 | [DESIGN.md](DESIGN.md)（chat-only 单页，浅色，Geist 自托管） |
-
-## 现状与边界
-
-- 当前版本 0.8.2，SQLite 单机即可跑，Postgres + RLS 已可用但未在生产长期验证。
-- QQ 渠道只有接口位；向量记忆、主动调度、两个渠道、Langfuse 全部默认关闭，按需打开。
-- Render 免费实例无持久盘，仅适合演示。
-- 已知粗糙处与常见坑见 [CONTRIBUTING 第 5、6 节](CONTRIBUTING.md#5-已知的粗糙处)。
-
-## License
-
-[MIT](LICENSE)
-
-待办、日期核对与能力状态：见 [使用说明](docs/todos.md)。顶部「待办」可管理事项；完成后确认才加入工作记录。「能力与状态」可查看实际配置与执行回执。
-
-每日晨间简报：顶部「晨报」指定固定城市、手动生成、查看历史或确认启用每天北京时间08:00；见 [晨报说明](docs/morning.md)。
-
-界面采用侧栏工作台：左侧切换对话、晨报、待办、工作记录和定时任务；右侧显示实际天气和今日安排。窄屏可通过「今日一览」查看摘要；导航切换保留当前对话。
+许可证见 [MIT License](LICENSE)。
