@@ -1,18 +1,14 @@
 # Connect this repository as a Render Blueprint.
 services:
   - type: web
-    name: shaoban
+    name: shaoban-demo
     runtime: docker
-    plan: 0.5c-512mb
+    plan: free
     region: oregon
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeploy: false
-    disk:
-      name: shaoban-data
-      mountPath: /app/data
-      sizeGB: 1
+    autoDeployTrigger: "off"
     envVars:
       - key: DATA_DIR
         value: /app/data

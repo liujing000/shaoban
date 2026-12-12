@@ -1,6 +1,8 @@
 # 部署少伴
 
-少伴是 FastAPI 应用，Render 从 GitHub 读取 Dockerfile 构建。仓库根目录的 Blueprint 创建一个 Web Service，使用 HTTPS、受邀请码保护的首页和挂载到 `/app/data` 的 1 GB 持久磁盘。持久磁盘用于保存用户记录、模型设置和邀请码。使用 Render Dashboard 的 **New → Blueprint**，选择自己的私有部署仓库。套餐及计费以提交前的 Render 面板为准。
+Render 从 GitHub 读取 Dockerfile 构建少伴。此分支的 Blueprint 会创建名字为 `shaoban-demo` 的免费 Web Service。访问 [Deploy to Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fliujing000%2Fshaoban%2Ftree%2Frender-free) 或在 Render Dashboard 选择 **New → Blueprint**，连接私有仓库并选 `render-free` 分支。
+
+免费实例不能附加持久磁盘。示范数据、邀请码和使用记录保存在临时 SQLite 中，实例休眠、重启或重新部署后会丢失。需要长期保留数据时请使用带持久化存储的部署方案。
 
 ## 云端环境变量
 
@@ -19,8 +21,7 @@ Render 使用一套线上数据库。若要迁移本地聊天、待办或邀请�
 1. 从部署日志确认容器启动，访问 `/health` 验证服务和模型状态。
 2. 匿名访问首页应跳转到 `/invite`。访问 `/admin#invites` 生成独立试用码。
 3. 用独立浏览器会话测试无效码、有效码及一次真实对话。需要时到 `/admin#routes` 验证或修改模型。
-4. 在试用者加入前重启一次服务，确认同一个邀请码还能登录同一个账户。
-5. 在后台撤销测试码，检查之前登录的会话失去访问权限。
+4. 在后台撤销测试码，检查之前登录的会话失去访问权限。
 
 ## 发布门禁
 
